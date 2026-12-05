@@ -1,45 +1,42 @@
-# CampusNav
-CampusNav is a campus-specific navigation platform that helps students, freshers, and visitors easily locate and navigate key places within a university environment. Built on top of Google Maps, CampusNav adds student context, localized naming, and community insights that traditional map services often miss.
+# Orbit
+
+Orbit is a hyper-local, community-driven mapping and live social navigation platform built on **OpenStreetMap** and **MapLibre GL JS**. Designed first for dense local communities like the **University of Lagos (UNILAG)**, Orbit bridges the last-mile gap where mainstream maps miss local names, footpaths, shortcuts, and real-time friend location sharing at venues and events.
+
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, MapLibre GL JS (OpenStreetMap vector tiles)
+- **Backend:** Django 6, Django REST Framework, unified Bearer `AuthToken` + optional Google OAuth
+- **Geospatial & Real-Time Infra:** Docker Compose with **PostGIS 16** + **Redis 7** (SQLite supported out of the box for quick local development)
 
 ## Setup Instructions
 
-### Backend (Django)
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
-2. Install dependencies:
-   ```bash
-   pip install django djangorestframework django-cors-headers
-   ```
-3. Run migrations:
-   ```bash
-   python manage.py migrate
-   ```
-4. Run the server:
-   ```bash
-   python manage.py runserver
-   ```
-   The API will be available at `http://localhost:8000/api/`.
+### 1. (Optional) Start PostGIS & Redis via Docker
+```bash
+docker compose up -d
+```
+To connect Django to PostGIS/PostgreSQL instead of SQLite, copy `backend/.env.example` to `backend/.env` and set `DB_ENGINE=postgis` (or `postgresql`).
 
-### Frontend (React + Vite)
-1. Navigate to the frontend directory:
-   ```bash
-   cd frontend
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. (Optional) Set up environment variables:
-   Create a `.env` file in `frontend/` and add your Google Maps API Key:
-   ```
-   VITE_GOOGLE_MAPS_API_KEY=your_api_key_here
-   ```
-   *Note: Without a key, the map will show a placeholder visualization.*
+### 2. Backend (Django + ASGI WebSockets)
+```bash
+cd backend
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_unilag          # Seeds UNILAG Akoka zone, 25 landmarks/aliases, and 5 shortcuts
+# Optional: python manage.py seed_unilag --fetch-osm
+python manage.py runserver            # Daphne ASGI server automatically powers REST + ws://.../ws/live/
+```
+The API will be available at `http://localhost:8000/api/` and WebSockets at `ws://localhost:8000/ws/live/`.
 
-4. Run the development server:
-   ```bash
-   npm run dev
-   ```
-   The app will run at `http://localhost:5173`.
+### 3. Frontend (React + Vite + MapLibre)
+```bash
+cd frontend
+npm install
+npm run dev
+```
+No Google Maps API key is required — Orbit renders OpenStreetMap tiles out of the box via MapLibre GL JS.
+To enable **Google-only Sign-In** (no custom domain or email verification needed), copy `frontend/.env.example` to `frontend/.env` and set `VITE_GOOGLE_CLIENT_ID` from Google Cloud Console (with Authorized JavaScript origin `http://localhost:5173`).
+
+The web app runs at `http://localhost:5173`.

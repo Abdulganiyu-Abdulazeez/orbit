@@ -1,16 +1,17 @@
 @echo off
-echo Setting up CampusNav Backend Database...
+setlocal
+cd /d "%~dp0"
 
-cd /d "C:\Users\USER\CampusNav\backend"
+set "PYTHON_EXE=python"
+if exist ".venv\Scripts\python.exe" set "PYTHON_EXE=.venv\Scripts\python.exe"
 
-echo Creating migrations...
-python manage.py makemigrations auth_api
+echo Running Django system check...
+"%PYTHON_EXE%" manage.py check
+if errorlevel 1 exit /b 1
 
 echo Applying migrations...
-python manage.py migrate
+"%PYTHON_EXE%" manage.py migrate
+if errorlevel 1 exit /b 1
 
-echo Creating superuser (optional)...
-echo You can create a superuser by running: python manage.py createsuperuser
-
-echo Starting development server...
-python manage.py runserver 8000
+echo Starting development server on http://127.0.0.1:8000 ...
+"%PYTHON_EXE%" manage.py runserver 8000
