@@ -1,141 +1,418 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import {
+  confirmLocation,
+  createLocationSuggestion,
+  createReview,
+  extractApiError,
+  getLocationSuggestions,
+  getReviews,
+  upvoteLocationSuggestion,
+  type Location,
+  type LocationEditSuggestion,
+  type Review,
+} from '../services/api';
 
 interface PlaceDetailsProps {
-    place: any;
-    onClose: () => void;
+  place: Location;
+  onClose: () => void;
+  onPlaceUpdated: () => void;
+  onStartNavigation: (place: Location) => void;
 }
 
-export const PlaceDetails: React.FC<PlaceDetailsProps> = ({ place, onClose }) => {
-    return (
-        <div className="fixed bottom-0 left-0 w-full md:absolute md:top-6 md:left-88 md:w-96 md:bottom-auto h-[60vh] md:max-h-[calc(100vh-48px)] glass-effect rounded-t-[32px] md:rounded-2xl overflow-hidden flex flex-col z-[35] animate-in fade-in slide-in-from-bottom-4 md:slide-in-from-left-4 duration-300">
-            <div className="relative h-48 shrink-0">
-                <img
-                    src="https://images.unsplash.com/photo-1541339907198-e08756ebafe3?auto=format&fit=crop&q=80&w=800"
-                    alt="Engineering Lecture Theater"
-                    className="w-full h-full object-cover"
-                />
-                {/* Close Button */}
-                <button
-                    onClick={onClose}
-                    className="absolute top-4 right-4 md:hidden w-8 h-8 glass-card rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors z-10"
-                >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
+export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
+  place,
+  onClose,
+  onPlaceUpdated,
+  onStartNavigation,
+}) => {
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [suggestions, setSuggestions] = useState<LocationEditSuggestion[]>([]);
+  const [loadingReviews, setLoadingReviews] = useState(true);
+  const [reviewsError, setReviewsError] = useState<string | null>(null);
 
-                {/* Place Image/Icon */}
-                <div className="w-full h-48 md:h-64 bg-gradient-to-br from-blue-500/20 to-purple-500/20 rounded-t-[32px] md:rounded-2xl overflow-hidden relative flex items-center justify-center">
-                    {/* If you want to use an image, uncomment and adjust: */}
-                    {/* {place.imageUrl ? (
-                        <img
-                            src={place.imageUrl}
-                            alt={place.name}
-                            className="w-full h-full object-cover"
-                        />
-                    ) : ( */}
-                    <div className="absolute inset-0 flex items-center justify-center text-6xl md:text-8xl">
-                        {place.icon || '🏛️'}
-                    </div>
-                    {/* )} */}
-                </div>
-                <div className="absolute top-4 right-4 flex gap-2">
-                    <button className="w-8 h-8 glass-card rounded-lg flex items-center justify-center">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                        </svg>
-                    </button>
-                </div>
-                <div className="absolute bottom-4 left-4 glass-card px-2 py-1 rounded bg-black/40 text-[10px] flex items-center gap-1">
-                    <span>📷</span> 8 Photos
-                </div>
-                {/* Mobile Handle for details */}
-                <div className="md:hidden absolute top-2 left-1/2 -translate-x-1/2 w-8 h-1 bg-white/40 rounded-full"></div>
+  // Review form
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  // Confirm & Suggest alias/name
+  const [confirming, setConfirming] = useState(false);
+  const [showSuggestForm, setShowSuggestForm] = useState(false);
+  const [suggestedName, setSuggestedName] = useState('');
+  const [suggestedAliases, setSuggestedAliases] = useState('');
+  const [suggestNote, setSuggestNote] = useState('');
+  const [submittingSuggestion, setSubmittingSuggestion] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingReviews(true);
+    setReviewsError(null);
+
+    Promise.all([
+      getReviews(place.id),
+      getLocationSuggestions(place.id).catch(() => [] as LocationEditSuggestion[]),
+    ])
+      .then(([revData, sugData]) => {
+        if (!cancelled) {
+          setReviews(revData);
+          setSuggestions(sugData);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setReviewsError(extractApiError(err, 'Failed to load reviews.'));
+          setReviews([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingReviews(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [place.id]);
+
+  const computedAverage =
+    reviews.length > 0
+      ? reviews.reduce((sum, item) => sum + item.rating, 0) / reviews.length
+      : place.average_rating;
+
+  const displayReviewCount = reviews.length > 0 ? reviews.length : place.review_count;
+
+  const handleConfirmAccurate = async () => {
+    setConfirming(true);
+    try {
+      const res = await confirmLocation(place.id);
+      toast.success(
+        res.already_confirmed
+          ? 'You already confirmed this location.'
+          : res.location.is_verified
+            ? 'Confirmed! This place is now community-verified.'
+            : 'Thanks! Accuracy confirmation recorded.'
+      );
+      onPlaceUpdated();
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not confirm location.'));
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const handleSubmitSuggestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const aliases = suggestedAliases
+      .split(',')
+      .map((a) => a.trim())
+      .filter(Boolean);
+
+    if (!suggestedName.trim() && aliases.length === 0) {
+      toast.error('Enter a better local name or at least one alias.');
+      return;
+    }
+
+    setSubmittingSuggestion(true);
+    try {
+      const created = await createLocationSuggestion(place.id, {
+        suggested_name: suggestedName.trim() || undefined,
+        suggested_aliases: aliases,
+        note: suggestNote.trim() || undefined,
+      });
+      setSuggestions((prev) => [created, ...prev]);
+      setSuggestedName('');
+      setSuggestedAliases('');
+      setSuggestNote('');
+      setShowSuggestForm(false);
+      toast.success(
+        created.status === 'approved'
+          ? 'Update applied to location!'
+          : 'Suggestion submitted for community voting!'
+      );
+      onPlaceUpdated();
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not submit suggestion.'));
+    } finally {
+      setSubmittingSuggestion(false);
+    }
+  };
+
+  const handleUpvoteSuggestion = async (suggestionId: number) => {
+    try {
+      const updated = await upvoteLocationSuggestion(suggestionId);
+      setSuggestions((prev) => prev.map((s) => (s.id === suggestionId ? updated : s)));
+      if (updated.status === 'approved') {
+        toast.success('Community threshold reached — place updated!');
+        onPlaceUpdated();
+      } else {
+        toast.success('Upvoted suggestion');
+      }
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not upvote suggestion.'));
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!comment.trim()) {
+      toast.error('Please enter a review comment');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const created = await createReview({
+        location: place.id,
+        rating,
+        comment: comment.trim(),
+      });
+      setReviews((prev) => [created, ...prev]);
+      setComment('');
+      setRating(5);
+      toast.success('Review submitted');
+      onPlaceUpdated();
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not submit review.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const pendingSuggestions = suggestions.filter((s) => s.status === 'pending');
+
+  return (
+    <div className="fixed bottom-0 left-0 w-full md:absolute md:top-6 md:left-[22.5rem] md:w-96 md:bottom-auto h-[68vh] md:max-h-[calc(100vh-48px)] glass-effect rounded-t-[32px] md:rounded-2xl overflow-hidden flex flex-col z-[35] shadow-2xl">
+      <div className="p-5 border-b border-white/10 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold truncate">{place.name}</h2>
+              {place.is_verified && (
+                <span className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold shrink-0">
+                  Verified
+                </span>
+              )}
             </div>
-
-            <div className="p-5 flex flex-col gap-4 overflow-y-auto">
-                <div>
-                    <h2 className="text-2xl md:text-3xl font-bold">{place.name || 'Unknown Place'}</h2>
-                    <p className="text-sm md:text-base text-white/60">{place.type || 'Campus Location'} • {place.distance || '200m'} away</p>
-                    <div className="flex items-center gap-2 mt-2">
-                        <div className="flex text-yellow-500">
-                            {Array.from({ length: 5 }).map((_, i) => (
-                                <span key={i}>{i < Math.floor(place.rating) ? '★' : (i < place.rating ? '★' : '☆')}</span>
-                            ))}
-                        </div>
-                        <span className="text-xs font-bold text-white/80">{place.rating.toFixed(1)}</span>
-                        <span className="text-[10px] text-white/40">({place.reviewCount} reviews)</span>
-                    </div>
-                </div>
-
-                <div className="flex gap-2">
-                    <button
-                        onClick={() => {
-                            toast.success(`Getting directions to ${place.name}...`);
-                            setTimeout(() => onClose(), 1500);
-                        }}
-                        className="flex-1 h-12 md:h-14 bg-blue-500 hover:bg-blue-600 rounded-xl font-bold shadow-lg shadow-blue-500/30 transition-all hover:scale-[1.02] flex items-center justify-center gap-2"
-                    >
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M3.478 2.405a.75.75 0 00-.926.94l2.432 7.905H13.5a.75.75 0 010 1.5H4.984l-2.432 7.905a.75.75 0 00.926.94 60.519 60.519 0 0018.445-8.986.75.75 0 000-1.218A60.517 60.517 0 003.478 2.405z" />
-                        </svg>
-                        Navigate
-                    </button>
-                    <button
-                        onClick={() => {
-                            toast.success(`Saved ${place.name} to favorites!`);
-                        }}
-                        className="flex-1 h-12 md:h-14 glass-card rounded-xl font-bold hover:bg-white/10 transition-colors flex items-center justify-center gap-2"
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        Save
-                    </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
-                    {[
-                        { label: 'Status', value: place.isOpen ? `Open Now • Closes at ${place.closesAt}` : 'Closed', icon: '🕒' },
-                        { label: 'Capacity', value: place.capacity, icon: '👥' },
-                        { label: 'Accessibility', value: place.accessibility, icon: '♿' },
-                    ].map((item, i) => (
-                        <div key={i} className="flex gap-3">
-                            <div className="w-9 h-9 glass-card rounded-lg flex items-center justify-center shrink-0">
-                                {item.icon}
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-bold text-white/40 uppercase tracking-widest">{item.label}</p>
-                                <p className="text-xs font-medium text-white/80">{item.value}</p>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                <div className="mt-2 mb-4">
-                    <div className="flex justify-between items-center mb-3">
-                        <h3 className="text-sm font-bold">Student Tips</h3>
-                        <button className="text-[10px] font-bold text-blue-400">View All</button>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                        {[
-                            { author: 'Sophomore12', text: 'Bring a jacket! ❄️ The AC is freezing even in summer.', date: '2 days ago' },
-                            { author: 'EngStudent', text: 'Best seats are in the back row near the outlets! ⚡', date: '1 week ago' },
-                        ].map((tip, i) => (
-                            <div key={i} className="glass-card rounded-xl p-3">
-                                <div className="flex justify-between items-center mb-1">
-                                    <span className="text-[10px] font-bold text-blue-400">{tip.author}</span>
-                                    <span className="text-[9px] text-white/30">{tip.date}</span>
-                                </div>
-                                <p className="text-[11px] text-white/80 leading-relaxed">{tip.text}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+            {place.official_name && place.official_name !== place.name && (
+              <p className="text-[11px] text-white/55 truncate mt-0.5">
+                Official: {place.official_name}
+              </p>
+            )}
+            <p className="text-xs text-white/60 mt-1 capitalize">
+              {place.type.replace('_', ' ')} • {place.confirmation_count} confirmed •{' '}
+              {place.visit_count} visits
+            </p>
+            {place.aliases.length > 0 && (
+              <p className="text-[11px] text-blue-200/80 mt-1">
+                Also called: {place.aliases.join(', ')}
+              </p>
+            )}
+            {place.description && (
+              <p className="text-xs text-white/75 mt-1.5 leading-relaxed">{place.description}</p>
+            )}
+            <div className="flex items-center gap-2 mt-2">
+              {computedAverage !== null ? (
+                <>
+                  <span className="text-xs font-bold text-yellow-400">
+                    ★ {computedAverage.toFixed(1)}
+                  </span>
+                  <span className="text-xs text-white/50">
+                    ({displayReviewCount} {displayReviewCount === 1 ? 'review' : 'reviews'})
+                  </span>
+                </>
+              ) : (
+                <span className="text-xs text-white/50">No reviews yet</span>
+              )}
             </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 glass-card rounded-lg flex items-center justify-center hover:bg-white/10 transition-colors shrink-0"
+            aria-label="Close location details"
+          >
+            ✕
+          </button>
         </div>
-    );
-};
 
+        {/* Primary Action Row */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => onStartNavigation(place)}
+            className="py-2.5 bg-blue-500 hover:bg-blue-600 rounded-xl text-xs font-bold shadow-lg shadow-blue-500/25 transition-colors"
+          >
+            Navigate Here
+          </button>
+          <button
+            type="button"
+            disabled={confirming || place.user_confirmed}
+            onClick={() => void handleConfirmAccurate()}
+            className={`py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+              place.user_confirmed
+                ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
+                : 'glass-card hover:bg-white/10 text-white/90'
+            }`}
+          >
+            {place.user_confirmed ? '✓ Confirmed' : confirming ? 'Confirming...' : 'Confirm Accurate'}
+          </button>
+        </div>
+      </div>
+
+      <div className="p-5 flex flex-col gap-4 overflow-y-auto">
+        {/* Suggest Name / Local Alias */}
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => setShowSuggestForm((v) => !v)}
+            className="w-full py-2 glass-card hover:bg-white/10 rounded-xl text-xs font-semibold text-blue-200"
+          >
+            {showSuggestForm ? 'Cancel Suggestion' : '+ Suggest Better Local Name or Alias'}
+          </button>
+
+          {showSuggestForm && (
+            <form onSubmit={handleSubmitSuggestion} className="glass-card rounded-xl p-3.5 space-y-2.5">
+              <input
+                type="text"
+                value={suggestedName}
+                onChange={(e) => setSuggestedName(e.target.value)}
+                placeholder="Updated local name (optional)"
+                className="w-full h-9 glass-input rounded-lg px-3 text-xs"
+              />
+              <input
+                type="text"
+                value={suggestedAliases}
+                onChange={(e) => setSuggestedAliases(e.target.value)}
+                placeholder="Add local aliases (comma-separated)"
+                className="w-full h-9 glass-input rounded-lg px-3 text-xs"
+              />
+              <input
+                type="text"
+                value={suggestNote}
+                onChange={(e) => setSuggestNote(e.target.value)}
+                placeholder="Quick note (optional)"
+                className="w-full h-9 glass-input rounded-lg px-3 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={submittingSuggestion}
+                className="w-full py-2 bg-blue-500 hover:bg-blue-600 rounded-lg text-xs font-bold"
+              >
+                {submittingSuggestion ? 'Submitting...' : 'Submit Suggestion'}
+              </button>
+            </form>
+          )}
+
+          {pendingSuggestions.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-white/60">
+                Community Name Suggestions
+              </p>
+              {pendingSuggestions.map((sug) => (
+                <div
+                  key={sug.id}
+                  className="glass-card rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    {sug.suggested_name && <p className="font-bold truncate">Name: {sug.suggested_name}</p>}
+                    {sug.suggested_aliases.length > 0 && (
+                      <p className="text-blue-200 truncate">
+                        Aliases: {sug.suggested_aliases.join(', ')}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-white/45">by {sug.suggested_by_name}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={sug.user_upvoted}
+                    onClick={() => void handleUpvoteSuggestion(sug.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                      sug.user_upvoted
+                        ? 'bg-blue-500/25 text-blue-200'
+                        : 'bg-white/10 hover:bg-white/20'
+                    }`}
+                  >
+                    ▲ {sug.upvotes}/3
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Add Review */}
+        <form onSubmit={handleSubmitReview} className="glass-card rounded-xl p-4 space-y-3">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-white/70">
+            Add a Local Tip / Review
+          </h3>
+          <div className="flex items-center gap-2">
+            <label htmlFor="review-rating" className="text-xs text-white/60">
+              Rating
+            </label>
+            <select
+              id="review-rating"
+              value={rating}
+              onChange={(e) => setRating(Number(e.target.value))}
+              className="glass-input rounded-lg px-2.5 py-1 text-xs bg-[#111928]"
+            >
+              {[5, 4, 3, 2, 1].map((score) => (
+                <option key={score} value={score}>
+                  {score} / 5
+                </option>
+              ))}
+            </select>
+          </div>
+          <textarea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Share helpful landmarks, opening hours, or tips..."
+            rows={2}
+            className="w-full glass-input rounded-xl p-3 text-xs resize-none"
+            required
+          />
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-2.5 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded-xl text-xs font-bold transition-colors"
+          >
+            {submitting ? 'Submitting...' : 'Submit Review'}
+          </button>
+        </form>
+
+        {/* Reviews list */}
+        <div className="space-y-2.5">
+          <h3 className="text-sm font-bold">Community Reviews</h3>
+          {loadingReviews ? (
+            <p className="text-xs text-white/50">Loading reviews...</p>
+          ) : reviewsError ? (
+            <p className="text-xs text-red-300">{reviewsError}</p>
+          ) : reviews.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              {reviews.map((review) => (
+                <div key={review.id} className="glass-card rounded-xl p-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-blue-300 truncate">
+                      {review.user_name}
+                    </span>
+                    <span className="text-xs font-semibold text-yellow-400 shrink-0">
+                      ★ {review.rating}
+                    </span>
+                  </div>
+                  <p className="text-xs text-white/80 leading-relaxed">{review.comment}</p>
+                  <p className="text-[10px] text-white/40">
+                    {new Date(review.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-white/50">No reviews have been posted yet.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
