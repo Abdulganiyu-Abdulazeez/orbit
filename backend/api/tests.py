@@ -1,3 +1,323 @@
-from django.test import TestCase
+from datetime import timedelta
+from unittest.mock import patch
 
-# Create your tests here.
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from auth_api.models import AuthToken
+
+from .models import Campus, CommunityShortcut, Location
+
+User = get_user_model()
+
+
+class BackendAuthAndApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.campus = Campus.objects.create(
+            name="UNILAG Akoka",
+            slug="unilag-test",
+            latitude=6.5158,
+            longitude=3.3898,
+            radius=1800.0,
+        )
+        self.location = Location.objects.create(
+            campus=self.campus,
+            name="Main Library",
+            official_name="UNILAG Main Library",
+            aliases=["Main Lib", "CL"],
+            latitude=6.5197,
+            longitude=3.3976,
+            type="library",
+            is_verified=True,
+        )
+        self.shortcut = CommunityShortcut.objects.create(
+            campus=self.campus,
+            name="Moremi -> New Hall Footpath",
+            coordinates=[[3.3932, 6.5167], [3.3916, 6.5153], [3.3905, 6.5150]],
+            distance_meters=340.0,
+            estimated_walk_seconds=250,
+            walk_count=5,
+            is_well_lit=True,
+            daytime_only=False,
+            is_verified=True,
+        )
+
+    def _google_login_and_get_token(self, email, first_name="Test"):
+        sub = f"google-sub-{email.split('@')[0]}"
+        with patch("api.views._fetch_google_userinfo") as mock_userinfo:
+            mock_userinfo.return_value = {
+                "sub": sub,
+                "email": email,
+                "given_name": first_name,
+                "family_name": "Student",
+                "picture": "https://example.com/avatar.png",
+            }
+            resp = self.client.post(
+                "/api/auth/google/",
+                {"access_token": f"token-for-{sub}"},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        return resp.data["token"]
+
+    def test_health_check_get(self):
+        response = self.client.get("/api/health/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["status"], "ok")
+
+    def test_password_auth_endpoints_are_disabled_in_google_only_mode(self):
+        signup_resp = self.client.post(
+            "/api/auth/sign-up/",
+            {
+                "first_name": "Ada",
+                "university_email": "ada@gmail.com",
+                "password": "Password123",
+            },
+            format="json",
+        )
+        self.assertEqual(signup_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        signin_resp = self.client.post(
+            "/api/auth/sign-in/",
+            {"email": "ada@gmail.com", "password": "Password123"},
+            format="json",
+        )
+        self.assertEqual(signin_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        reset_resp = self.client.post(
+            "/api/auth/request-password-reset/",
+            {"email": "ada@gmail.com"},
+            format="json",
+        )
+        self.assertEqual(reset_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_google_login_verify_me_profile_update_and_signout(self):
+        token_a = self._google_login_and_get_token("ada@gmail.com", "Ada")
+        token_b = self._google_login_and_get_token("grace@gmail.com", "Grace")
+
+        # Empty student_id on profile update normalizes to None without unique collision
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_a}")
+        upd_a = self.client.put("/api/user/profile/update/", {"student_id": ""}, format="json")
+        self.assertEqual(upd_a.status_code, status.HTTP_200_OK)
+        self.assertIsNone(upd_a.data["user"]["student_id"])
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_b}")
+        upd_b = self.client.put("/api/user/profile/update/", {"student_id": "   "}, format="json")
+        self.assertEqual(upd_b.status_code, status.HTTP_200_OK)
+        self.assertIsNone(upd_b.data["user"]["student_id"])
+
+        # Verify token
+        self.client.credentials()
+        verify_resp = self.client.post("/api/auth/verify-token/", {"token": token_a}, format="json")
+        self.assertEqual(verify_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(verify_resp.data["valid"])
+
+        # Authenticated /api/user/me/
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_a}")
+        me_resp = self.client.get("/api/user/me/")
+        self.assertEqual(me_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(me_resp.data["university_email"], "ada@gmail.com")
+
+        # Sign out invalidates token
+        signout_resp = self.client.post("/api/auth/sign-out/")
+        self.assertEqual(signout_resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(AuthToken.objects.get(token=token_a).is_active)
+
+    def test_locations_nearby_confirm_suggestions_and_reviews(self):
+        token_a = self._google_login_and_get_token("alan@gmail.com", "Alan")
+        token_b = self._google_login_and_get_token("katherine@gmail.com", "Katherine")
+        token_c = self._google_login_and_get_token("tunde@gmail.com", "Tunde")
+
+        by_alias = self.client.get("/api/locations/?search=Main%20Lib")
+        self.assertEqual(by_alias.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(by_alias.data), 1)
+
+        nearby = self.client.get("/api/locations/nearby/?lat=6.5197&lng=3.3976&radius=40")
+        self.assertEqual(nearby.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(nearby.data), 1)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_a}")
+        create_loc = self.client.post(
+            "/api/locations/",
+            {
+                "campus": self.campus.id,
+                "name": "Science Annex",
+                "aliases": ["SA"],
+                "latitude": 6.5155,
+                "longitude": 3.3979,
+                "type": "lecture_hall",
+                "is_verified": True,
+            },
+            format="json",
+        )
+        self.assertEqual(create_loc.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(create_loc.data["is_verified"])
+        loc_id = create_loc.data["id"]
+
+        for tok in (token_a, token_b, token_c):
+            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tok}")
+            c_resp = self.client.post(f"/api/locations/{loc_id}/confirm/")
+            self.assertEqual(c_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(Location.objects.get(pk=loc_id).is_verified)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_b}")
+        sug_resp = self.client.post(
+            f"/api/locations/{loc_id}/suggestions/",
+            {"suggested_aliases": ["Fac Sci Annex"], "note": "Common local name"},
+            format="json",
+        )
+        self.assertEqual(sug_resp.status_code, status.HTTP_201_CREATED)
+        sug_id = sug_resp.data["id"]
+        self.assertEqual(sug_resp.data["status"], "pending")
+
+        for tok in (token_a, token_c):
+            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tok}")
+            up_resp = self.client.post(f"/api/suggestions/{sug_id}/upvote/")
+            self.assertEqual(up_resp.status_code, status.HTTP_200_OK)
+        loc_updated = Location.objects.get(pk=loc_id)
+        self.assertIn("Fac Sci Annex", loc_updated.aliases)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_a}")
+        review_resp = self.client.post(
+            "/api/reviews/",
+            {"location": self.location.id, "rating": 5, "comment": "Quiet study space."},
+            format="json",
+        )
+        self.assertEqual(review_resp.status_code, status.HTTP_201_CREATED)
+        dup_resp = self.client.post(
+            "/api/reviews/",
+            {"location": self.location.id, "rating": 4, "comment": "Second attempt."},
+            format="json",
+        )
+        self.assertEqual(dup_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        stats_resp = self.client.get("/api/user/stats/")
+        self.assertEqual(stats_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(stats_resp.data["places_mapped"], 1)
+        self.assertIn("Place Mapper", stats_resp.data["badges"])
+
+    def test_private_zones_traces_and_shortcut_matching(self):
+        token = self._google_login_and_get_token("walker@gmail.com", "Walker")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+        pz_resp = self.client.post(
+            "/api/private-zones/",
+            {"label": "My Hostel", "latitude": 6.5100, "longitude": 3.3850, "radius_meters": 60},
+            format="json",
+        )
+        self.assertEqual(pz_resp.status_code, status.HTTP_201_CREATED)
+
+        trace_resp = self.client.post(
+            "/api/traces/",
+            {
+                "campus": self.campus.id,
+                "duration_seconds": 210,
+                "coordinates": [
+                    [3.3935, 6.5170],
+                    [3.3932, 6.5167],
+                    [3.3924, 6.5161],
+                    [3.3916, 6.5153],
+                    [3.3905, 6.5150],
+                    [3.3901, 6.5147],
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(trace_resp.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(trace_resp.data["stored"])
+
+    @patch("api.routing._fetch_osrm_segment", return_value=None)
+    def test_orbit_hybrid_routing_uses_shortcuts_and_landmarks(self, _mock_osrm):
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "origin": {"lat": 6.5168, "lng": 3.3933},
+                "destination": {"lat": 6.5149, "lng": 3.3904},
+                "mode": "shortcut",
+                "destination_name": "New Hall",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertGreater(resp.data["distance_meters"], 0)
+        self.assertEqual(len(resp.data["used_shortcuts"]), 1)
+        self.assertEqual(resp.data["used_shortcuts"][0]["name"], self.shortcut.name)
+
+    def test_friends_event_rooms_and_live_location_sharing(self):
+        token_host = self._google_login_and_get_token("host@gmail.com", "Host")
+        token_friend = self._google_login_and_get_token("friend@gmail.com", "Friend")
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_host}")
+        search_resp = self.client.get("/api/users/search/?q=friend")
+        self.assertEqual(search_resp.status_code, status.HTTP_200_OK)
+        friend_id = search_resp.data[0]["id"]
+
+        req_resp = self.client.post("/api/friends/", {"addressee": friend_id}, format="json")
+        self.assertEqual(req_resp.status_code, status.HTTP_201_CREATED)
+        friendship_id = req_resp.data["id"]
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_friend}")
+        acc_resp = self.client.post(f"/api/friends/{friendship_id}/respond/", {"action": "accept"}, format="json")
+        self.assertEqual(acc_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(acc_resp.data["status"], "accepted")
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_host}")
+        ends_at = (timezone.now() + timedelta(hours=4)).isoformat()
+        ev_resp = self.client.post(
+            "/api/events/",
+            {
+                "title": "UNILAG Freshers Concert",
+                "venue_name": "Main Auditorium",
+                "latitude": 6.5186,
+                "longitude": 3.3978,
+                "ends_at": ends_at,
+            },
+            format="json",
+        )
+        self.assertEqual(ev_resp.status_code, status.HTTP_201_CREATED)
+        event_id = ev_resp.data["id"]
+        invite_code = ev_resp.data["invite_code"]
+
+        self.client.credentials()
+        prev_resp = self.client.get(f"/api/events/preview/{invite_code}/")
+        self.assertEqual(prev_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(prev_resp.data["title"], "UNILAG Freshers Concert")
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_friend}")
+        join_resp = self.client.post("/api/events/join/", {"invite_code": invite_code}, format="json")
+        self.assertEqual(join_resp.status_code, status.HTTP_200_OK)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_host}")
+        share_resp = self.client.post(
+            "/api/live-shares/",
+            {"scope": "event", "event": event_id, "duration_minutes": 120, "micro_zone": "Near Main Stage"},
+            format="json",
+        )
+        self.assertEqual(share_resp.status_code, status.HTTP_201_CREATED)
+
+        ping_resp = self.client.post(
+            "/api/live-shares/ping/",
+            {"latitude": 6.51865, "longitude": 3.39782, "accuracy": 8.5, "micro_zone": "Front Left Stage"},
+            format="json",
+        )
+        self.assertEqual(ping_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(ping_resp.data["updated"], 1)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_friend}")
+        live_resp = self.client.get(f"/api/events/{event_id}/live/")
+        self.assertEqual(live_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(live_resp.data), 1)
+        self.assertEqual(live_resp.data[0]["micro_zone"], "Front Left Stage")
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_host}")
+        stop_resp = self.client.post("/api/live-shares/stop/")
+        self.assertEqual(stop_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(stop_resp.data["stopped"], 1)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_friend}")
+        live_after = self.client.get(f"/api/events/{event_id}/live/")
+        self.assertEqual(len(live_after.data), 0)
