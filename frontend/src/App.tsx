@@ -279,17 +279,26 @@ const MainView = () => {
     }).catch(() => {});
   }, [isSharingLive, userCoords, microZone]);
 
-  // Compute route whenever navTarget, navMode, or avoidDark changes
+  // Keep the latest GPS fix in a ref so routing doesn't re-run (and hit OSRM) on every fix.
+  const userCoordsRef = useRef<LiveUserCoords | null>(null);
+  useEffect(() => {
+    userCoordsRef.current = userCoords;
+  }, [userCoords]);
+
   const runRouteCalculation = useCallback(async () => {
     if (!navTarget) return;
-    const originLat = userCoords?.lat ?? campus?.latitude ?? 6.5176;
-    const originLng = userCoords?.lng ?? campus?.longitude ?? 3.3842;
+    const origin = userCoordsRef.current;
+    if (!origin) {
+      setActiveRoute(null);
+      setRouteError('Turn on location (Locate Me) so Orbit can route from where you are.');
+      return;
+    }
 
     setRouteLoading(true);
     setRouteError(null);
     try {
       const result = await computeRoute({
-        origin: { lat: originLat, lng: originLng },
+        origin: { lat: origin.lat, lng: origin.lng },
         destination: { lat: navTarget.lat, lng: navTarget.lng },
         mode: navMode,
         avoid_dark: avoidDark,
@@ -301,7 +310,7 @@ const MainView = () => {
     } finally {
       setRouteLoading(false);
     }
-  }, [navTarget, navMode, avoidDark, userCoords?.lat, userCoords?.lng, campus?.latitude, campus?.longitude]);
+  }, [navTarget, navMode, avoidDark]);
 
   useEffect(() => {
     if (navTarget) {
@@ -309,7 +318,7 @@ const MainView = () => {
     } else {
       setActiveRoute(null);
     }
-  }, [navTarget, navMode, avoidDark, runRouteCalculation]);
+  }, [navTarget, runRouteCalculation]);
 
   const handleStartPlaceNavigation = (place: Location) => {
     setNavTarget({
