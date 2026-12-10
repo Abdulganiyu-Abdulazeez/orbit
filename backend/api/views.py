@@ -1,17 +1,21 @@
 import json
+import logging
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import timedelta
 
 from asgiref.sync import async_to_sync
+from django.conf import settings
 from channels.layers import get_channel_layer
 from django.db.models import Avg, Count, F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -54,7 +58,24 @@ from .serializers import (
 )
 
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
+GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 AUTO_VERIFY_THRESHOLD = 3
+
+logger = logging.getLogger(__name__)
+
+
+def _safe_int(value, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_float(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _broadcast_live_event(group_name: str, payload: dict):
@@ -67,7 +88,7 @@ def _broadcast_live_event(group_name: str, payload: dict):
                 {"type": "live.message", "payload": payload},
             )
     except Exception:
-        pass
+        logger.exception("Live broadcast to %s failed", group_name)
 
 
 def _accepted_friend_ids(user: User) -> set[int]:
@@ -406,7 +427,7 @@ def submit_trace(request):
        or detect a candidate new shortcut when >= 3 unique users walk a similar unmapped trail.
     """
     raw_coords = request.data.get("coordinates")
-    duration_seconds = int(request.data.get("duration_seconds") or 0)
+    duration_seconds = _safe_int(request.data.get("duration_seconds"), 0)
     campus_id = request.data.get("campus")
 
     if not isinstance(raw_coords, list) or len(raw_coords) < 2:
@@ -728,7 +749,7 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
         if scope not in {"friends", "circle", "event"}:
             return Response({"error": "Invalid scope."}, status=status.HTTP_400_BAD_REQUEST)
 
-        duration_minutes = int(request.data.get("duration_minutes") or 60)
+        duration_minutes = _safe_int(request.data.get("duration_minutes"), 60)
         duration_minutes = max(10, min(720, duration_minutes))
         expires_at = timezone.now() + timedelta(minutes=duration_minutes)
 
@@ -787,8 +808,8 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
         for sess in active_sessions:
             sess.last_latitude = lat
             sess.last_longitude = lng
-            sess.last_accuracy = float(accuracy) if accuracy is not None else sess.last_accuracy
-            sess.last_heading = float(heading) if heading is not None else sess.last_heading
+            sess.last_accuracy = _safe_float(accuracy) if accuracy is not None else sess.last_accuracy
+            sess.last_heading = _safe_float(heading) if heading is not None else sess.last_heading
             if micro_zone is not None:
                 sess.micro_zone = str(micro_zone).strip()[:80]
             sess.last_updated_at = now
