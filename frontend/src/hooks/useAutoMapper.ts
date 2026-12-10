@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   createDwellDismissal,
@@ -40,8 +40,18 @@ export function useAutoMapper(
   const [dismissals, setDismissals] = useState<DwellDismissal[]>([]);
   const [dwellCandidate, setDwellCandidate] = useState<DwellCandidate | null>(null);
   const [tracePoints, setTracePoints] = useState<[number, number][]>([]);
-  const [traceDistanceM, setTraceDistanceM] = useState(0);
   const [savingTrace, setSavingTrace] = useState(false);
+
+  // Derived instead of updated inside a setState updater (updaters run twice under StrictMode).
+  const traceDistanceM = useMemo(() => {
+    let total = 0;
+    for (let i = 1; i < tracePoints.length; i += 1) {
+      const [lng1, lat1] = tracePoints[i - 1];
+      const [lng2, lat2] = tracePoints[i];
+      total += haversineMeters(lat1, lng1, lat2, lng2);
+    }
+    return total;
+  }, [tracePoints]);
 
   const traceStartTimeRef = useRef<number | null>(null);
   const dwellAnchorRef = useRef<{ lat: number; lng: number; startedAt: number; checked: boolean } | null>(null);
@@ -99,7 +109,6 @@ export function useAutoMapper(
       const last = prev[prev.length - 1];
       const stepDist = haversineMeters(last[1], last[0], lat, lng);
       if (stepDist >= MIN_TRACE_STEP_M) {
-        setTraceDistanceM((d) => d + stepDist);
         return [...prev, [lng, lat]];
       }
       return prev;
@@ -159,7 +168,6 @@ export function useAutoMapper(
         toast(res.reason || 'Path fell inside private buffer and was not uploaded.');
       }
       setTracePoints([]);
-      setTraceDistanceM(0);
       traceStartTimeRef.current = null;
     } catch (err) {
       toast.error(extractApiError(err, 'Could not upload walking trace.'));
