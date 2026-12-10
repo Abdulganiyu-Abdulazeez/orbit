@@ -580,6 +580,9 @@ def search_users(request):
 class FriendshipViewSet(viewsets.ModelViewSet):
     serializer_class = FriendshipSerializer
     permission_classes = [IsAuthenticated]
+    # Friendships change only through create/respond/delete. Allowing PUT/PATCH let a
+    # requester re-point an accepted friendship at any other user.
+    http_method_names = ["get", "post", "delete", "head", "options"]
 
     def get_queryset(self):
         return (
@@ -676,6 +679,18 @@ class EventRoomViewSet(viewsets.ModelViewSet):
         event = serializer.save(host=self.request.user)
         event.participants.add(self.request.user)
 
+    def _require_host(self, event):
+        if event.host_id != self.request.user.id and not self.request.user.is_staff:
+            raise PermissionDenied("Only the event host can change or delete this event.")
+
+    def perform_update(self, serializer):
+        self._require_host(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._require_host(instance)
+        instance.delete()
+
     @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated])
     def join(self, request):
         """Join an Event / Party Venue Room via its invite_code."""
@@ -739,6 +754,9 @@ class EventRoomViewSet(viewsets.ModelViewSet):
 class LiveShareSessionViewSet(viewsets.ModelViewSet):
     serializer_class = LiveShareSessionSerializer
     permission_classes = [IsAuthenticated]
+    # Sessions are started via create() and ended via stop(); PUT/PATCH would bypass
+    # the event-membership check and the 12-hour expiry cap.
+    http_method_names = ["get", "post", "delete", "head", "options"]
 
     def get_queryset(self):
         return LiveShareSession.objects.filter(user=self.request.user).select_related("event", "circle").order_by("-created_at")

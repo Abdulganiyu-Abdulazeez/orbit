@@ -321,3 +321,48 @@ class BackendAuthAndApiTests(TestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_friend}")
         live_after = self.client.get(f"/api/events/{event_id}/live/")
         self.assertEqual(len(live_after.data), 0)
+
+    def test_social_write_paths_cannot_be_abused(self):
+        token_a = self._google_login_and_get_token("alice@gmail.com", "Alice")
+        token_b = self._google_login_and_get_token("bob@gmail.com", "Bob")
+        token_c = self._google_login_and_get_token("carol@gmail.com", "Carol")
+        carol_id = User.objects.get(email="carol@gmail.com").id
+
+        # Alice -> Bob accepted friendship
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_a}")
+        bob_id = User.objects.get(email="bob@gmail.com").id
+        fid = self.client.post("/api/friends/", {"addressee": bob_id}, format="json").data["id"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_b}")
+        self.client.post(f"/api/friends/{fid}/respond/", {"action": "accept"}, format="json")
+
+        # Requester cannot re-point an accepted friendship at someone else
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_a}")
+        patch_resp = self.client.patch(f"/api/friends/{fid}/", {"addressee": carol_id}, format="json")
+        self.assertEqual(patch_resp.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+        # Circles only accept accepted connections
+        circle_resp = self.client.post("/api/circles/", {"name": "Crew", "members": [carol_id]}, format="json")
+        self.assertEqual(circle_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Live share sessions cannot be edited directly
+        share = self.client.post("/api/live-shares/", {"scope": "friends", "duration_minutes": 30}, format="json")
+        self.assertEqual(share.status_code, status.HTTP_201_CREATED)
+        edit = self.client.patch(
+            f"/api/live-shares/{share.data['id']}/", {"expires_at": "2099-01-01T00:00:00Z"}, format="json"
+        )
+        self.assertEqual(edit.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+        # A participant cannot edit or delete the host's event
+        ends_at = (timezone.now() + timedelta(hours=2)).isoformat()
+        ev = self.client.post(
+            "/api/events/",
+            {"title": "Party", "venue_name": "Hall", "latitude": 6.5, "longitude": 3.39, "ends_at": ends_at},
+            format="json",
+        ).data
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_c}")
+        self.client.post("/api/events/join/", {"invite_code": ev["invite_code"]}, format="json")
+        self.assertEqual(
+            self.client.patch(f"/api/events/{ev['id']}/", {"title": "Hijacked"}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(self.client.delete(f"/api/events/{ev['id']}/").status_code, status.HTTP_403_FORBIDDEN)

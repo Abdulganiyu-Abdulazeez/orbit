@@ -299,6 +299,25 @@ class FriendCircleSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "members", "members_info", "created_at"]
         read_only_fields = ["id", "created_at"]
 
+    def validate_members(self, members):
+        from django.db.models import Q
+
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return members
+        user = request.user
+        friend_ids = set()
+        for req_id, addr_id in Friendship.objects.filter(
+            Q(requester=user) | Q(addressee=user), status="accepted"
+        ).values_list("requester_id", "addressee_id"):
+            friend_ids.add(addr_id if req_id == user.id else req_id)
+        strangers = [m.username for m in members if m.id not in friend_ids]
+        if strangers:
+            raise serializers.ValidationError(
+                f"Circles can only contain accepted connections (not: {', '.join(strangers)})."
+            )
+        return members
+
 
 class EventRoomSerializer(serializers.ModelSerializer):
     host_info = PublicUserSerializer(source="host", read_only=True)
@@ -374,7 +393,8 @@ class LiveShareSessionSerializer(serializers.ModelSerializer):
             "last_updated_at",
             "created_at",
         ]
-        read_only_fields = ["id", "user", "user_info", "event_title", "is_currently_live", "created_at"]
+        # Sessions are created and updated only by the dedicated view logic (create/ping/stop).
+        read_only_fields = fields
 
     def get_event_title(self, obj):
         return obj.event.title if obj.event else None
