@@ -28,7 +28,7 @@ Track progress toward the full **Orbit** release below. Items marked `[x]` are c
 ## Phase 2: Hyper-Local Data Model & UNILAG Community Directory
 - [x] Upgrade `Campus` → localized `Zone` (slug, description, boundary polygon, active status, `/api/zones/` & `/api/campuses/`)
 - [x] Expand `Location` model with `official_name`, `description`, 12 local types, `visit_count`, `confirmation_count`, `last_confirmed_at`, and `status`
-- [x] Create UNILAG seed/import management command ([seed_unilag.py](../backend/api/management/commands/seed_unilag.py)) seeding UNILAG Akoka zone, 25 landmarks/aliases, 5 shortcuts, plus `--fetch-osm` Overpass API importer
+- [x] Create UNILAG seed/import management command ([seed_unilag.py](../backend/api/management/commands/seed_unilag.py)) seeding UNILAG Akoka zone, 25 landmarks/aliases, 5 shortcuts (unverified until checked on the ground; `--mark-verified` after a field check), plus `--fetch-osm` Overpass API importer
 - [x] Build frontend **"Add Missing Place / Drop Pin"** flow ([AddPlaceModal.tsx](../frontend/src/components/AddPlaceModal.tsx))
 - [x] Add proximity duplicate check (`GET /api/locations/nearby/` within 30m with 1-click "Add as Alias" fallback)
 - [x] Add **"Suggest Name / Alias Update"** and **"Confirm Still Accurate"** community voting endpoints with auto-verification & auto-apply at 3 votes
@@ -72,7 +72,7 @@ Track progress toward the full **Orbit** release below. Items marked `[x]` are c
 ## Phase 6: Offline Resilience, Mobile Packaging & Launch Readiness
 - [x] Configure Orbit as an installable **PWA** ([manifest.webmanifest](../frontend/public/manifest.webmanifest) + offline service worker [sw.js](../frontend/public/sw.js))
 - [x] Add DRF rate limiting and Django Admin moderation actions
-- [x] Run full automated verification (`python manage.py check`, `python manage.py test api` 8/8 passing, `npm run build`, `npm run lint`)
+- [ ] Run full automated verification (`python manage.py check`, `python manage.py test api`, `npm run build`, `npm run lint`) — the earlier "8/8 passing" note was wrong: `api/tests.py` has 6 tests, and lint wasn't checking any `.ts`/`.tsx` files until the ESLint config was fixed
 - [x] Enforce **Google-only authentication** (no email/password signup, no custom domain or SMTP email verification needed)
 - [ ] Package frontend with **Capacitor** (Android / iOS) for native locked-screen background geolocation (requires Android Studio / Xcode SDK)
 - [ ] Conduct live on-campus field test at UNILAG with friends

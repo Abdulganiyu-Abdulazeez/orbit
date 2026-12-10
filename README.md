@@ -14,7 +14,9 @@ Orbit is a hyper-local, community-driven mapping and live social navigation plat
 ```bash
 docker compose up -d
 ```
-To connect Django to PostGIS/PostgreSQL instead of SQLite, copy `backend/.env.example` to `backend/.env` and set `DB_ENGINE=postgis` (or `postgresql`).
+To connect Django to PostGIS/PostgreSQL instead of SQLite, copy `backend/.env.example` to `backend/.env` and set `DB_ENGINE=postgis` (or `postgresql`), then `pip install -r requirements-postgres.txt`.
+
+Set `GOOGLE_OAUTH_CLIENT_ID` in `backend/.env` to the same client ID as `VITE_GOOGLE_CLIENT_ID`. The backend uses it to reject Google tokens issued to other apps (required when `DJANGO_DEBUG=False`).
 
 ### 2. Backend (Django + ASGI WebSockets)
 ```bash
@@ -24,7 +26,8 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed_unilag          # Seeds UNILAG Akoka zone, 25 landmarks/aliases, and 5 shortcuts
+python manage.py seed_unilag          # Seeds UNILAG Akoka zone, 25 landmarks/aliases, 5 shortcuts (unverified)
+# After checking the coordinates on campus: python manage.py seed_unilag --mark-verified
 # Optional: python manage.py seed_unilag --fetch-osm
 python manage.py runserver            # Daphne ASGI server automatically powers REST + ws://.../ws/live/
 ```

@@ -1,17 +1,21 @@
 import json
+import logging
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import timedelta
 
 from asgiref.sync import async_to_sync
+from django.conf import settings
 from channels.layers import get_channel_layer
 from django.db.models import Avg, Count, F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -54,7 +58,24 @@ from .serializers import (
 )
 
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
+GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 AUTO_VERIFY_THRESHOLD = 3
+
+logger = logging.getLogger(__name__)
+
+
+def _safe_int(value, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_float(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _broadcast_live_event(group_name: str, payload: dict):
@@ -67,7 +88,7 @@ def _broadcast_live_event(group_name: str, payload: dict):
                 {"type": "live.message", "payload": payload},
             )
     except Exception:
-        pass
+        logger.exception("Live broadcast to %s failed", group_name)
 
 
 def _accepted_friend_ids(user: User) -> set[int]:
@@ -406,7 +427,7 @@ def submit_trace(request):
        or detect a candidate new shortcut when >= 3 unique users walk a similar unmapped trail.
     """
     raw_coords = request.data.get("coordinates")
-    duration_seconds = int(request.data.get("duration_seconds") or 0)
+    duration_seconds = _safe_int(request.data.get("duration_seconds"), 0)
     campus_id = request.data.get("campus")
 
     if not isinstance(raw_coords, list) or len(raw_coords) < 2:
@@ -559,6 +580,9 @@ def search_users(request):
 class FriendshipViewSet(viewsets.ModelViewSet):
     serializer_class = FriendshipSerializer
     permission_classes = [IsAuthenticated]
+    # Friendships change only through create/respond/delete. Allowing PUT/PATCH let a
+    # requester re-point an accepted friendship at any other user.
+    http_method_names = ["get", "post", "delete", "head", "options"]
 
     def get_queryset(self):
         return (
@@ -655,6 +679,18 @@ class EventRoomViewSet(viewsets.ModelViewSet):
         event = serializer.save(host=self.request.user)
         event.participants.add(self.request.user)
 
+    def _require_host(self, event):
+        if event.host_id != self.request.user.id and not self.request.user.is_staff:
+            raise PermissionDenied("Only the event host can change or delete this event.")
+
+    def perform_update(self, serializer):
+        self._require_host(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._require_host(instance)
+        instance.delete()
+
     @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated])
     def join(self, request):
         """Join an Event / Party Venue Room via its invite_code."""
@@ -718,6 +754,9 @@ class EventRoomViewSet(viewsets.ModelViewSet):
 class LiveShareSessionViewSet(viewsets.ModelViewSet):
     serializer_class = LiveShareSessionSerializer
     permission_classes = [IsAuthenticated]
+    # Sessions are started via create() and ended via stop(); PUT/PATCH would bypass
+    # the event-membership check and the 12-hour expiry cap.
+    http_method_names = ["get", "post", "delete", "head", "options"]
 
     def get_queryset(self):
         return LiveShareSession.objects.filter(user=self.request.user).select_related("event", "circle").order_by("-created_at")
@@ -728,7 +767,7 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
         if scope not in {"friends", "circle", "event"}:
             return Response({"error": "Invalid scope."}, status=status.HTTP_400_BAD_REQUEST)
 
-        duration_minutes = int(request.data.get("duration_minutes") or 60)
+        duration_minutes = _safe_int(request.data.get("duration_minutes"), 60)
         duration_minutes = max(10, min(720, duration_minutes))
         expires_at = timezone.now() + timedelta(minutes=duration_minutes)
 
@@ -787,8 +826,8 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
         for sess in active_sessions:
             sess.last_latitude = lat
             sess.last_longitude = lng
-            sess.last_accuracy = float(accuracy) if accuracy is not None else sess.last_accuracy
-            sess.last_heading = float(heading) if heading is not None else sess.last_heading
+            sess.last_accuracy = _safe_float(accuracy) if accuracy is not None else sess.last_accuracy
+            sess.last_heading = _safe_float(heading) if heading is not None else sess.last_heading
             if micro_zone is not None:
                 sess.micro_zone = str(micro_zone).strip()[:80]
             sess.last_updated_at = now
@@ -878,13 +917,39 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
 # --- Google OAuth Login ---
 
 
-def _fetch_google_userinfo(access_token: str) -> dict:
-    req = urllib.request.Request(
-        GOOGLE_USERINFO_URL,
-        headers={"Authorization": f"Bearer {access_token}"},
-    )
+class GoogleTokenAudienceError(Exception):
+    pass
+
+
+def _get_json(url: str, headers: dict | None = None) -> dict:
+    req = urllib.request.Request(url, headers=headers or {})
     with urllib.request.urlopen(req, timeout=10) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+def _fetch_google_userinfo(access_token: str) -> dict:
+    """
+    Validate a Google access token and return the user's profile.
+
+    tokeninfo tells us which OAuth client the token was issued to. Without this check,
+    an access token minted for *any* Google app the user signed into could be replayed here.
+    """
+    tokeninfo = _get_json(
+        f"{GOOGLE_TOKENINFO_URL}?access_token={urllib.parse.quote(access_token)}"
+    )
+    expected_client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
+    if expected_client_id:
+        if expected_client_id not in {tokeninfo.get("aud"), tokeninfo.get("azp")}:
+            raise GoogleTokenAudienceError("Token was not issued for this application.")
+    elif not settings.DEBUG:
+        raise GoogleTokenAudienceError("GOOGLE_OAUTH_CLIENT_ID is not configured on the server.")
+    else:
+        logger.warning("GOOGLE_OAUTH_CLIENT_ID is unset; skipping token audience check (DEBUG only).")
+
+    userinfo = _get_json(GOOGLE_USERINFO_URL, {"Authorization": f"Bearer {access_token}"})
+    if userinfo.get("sub") != tokeninfo.get("sub"):
+        raise GoogleTokenAudienceError("Token subject mismatch.")
+    return userinfo
 
 
 def _generate_unique_username(email: str) -> str:
@@ -910,6 +975,11 @@ class GoogleLogin(APIView):
 
         try:
             userinfo = _fetch_google_userinfo(access_token)
+        except GoogleTokenAudienceError:
+            return Response(
+                {"error": "This Google token was not issued for Orbit."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
         except urllib.error.HTTPError:
             return Response(
                 {"error": "Invalid or expired Google access token."},
@@ -929,10 +999,18 @@ class GoogleLogin(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        user = (
-            User.objects.filter(google_id=google_id).first()
-            or User.objects.filter(email__iexact=email).first()
-        )
+        email_verified = str(userinfo.get("email_verified", "")).lower() == "true"
+        user = User.objects.filter(google_id=google_id).first()
+        if user is None:
+            existing = User.objects.filter(email__iexact=email).first()
+            if existing is not None:
+                # Only link an existing account by email when Google vouches for the address.
+                if not email_verified:
+                    return Response(
+                        {"error": "Your Google email address is not verified."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                user = existing
         if user is None:
             user = User.objects.create_user(
                 username=_generate_unique_username(email),
