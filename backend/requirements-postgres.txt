@@ -1,0 +1,4 @@
+# Extra packages for DB_ENGINE=postgresql/postgis and USE_REDIS_CHANNELS=True
+-r requirements.txt
+psycopg[binary]>=3.2
+channels-redis>=4.2

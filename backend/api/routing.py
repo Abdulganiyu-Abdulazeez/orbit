@@ -8,9 +8,12 @@ from decouple import config
 from .geo import bearing_degrees, cardinal_direction, haversine_meters, polyline_length_meters
 from .models import CommunityShortcut, Location
 
+# router.project-osrm.org only serves the car profile, whatever profile is in the URL,
+# so it returned driving routes. The FOSSGIS server runs a real foot profile (fair-use
+# policy applies; self-host OSRM with foot.lua before launch).
 OSRM_FOOT_URL = config(
     "OSRM_FOOT_URL",
-    default="https://router.project-osrm.org/route/v1/foot",
+    default="https://routing.openstreetmap.de/routed-foot/route/v1/foot",
 )
 
 WALKING_SPEED_MPS = 1.35  # ~4.86 km/h average brisk campus walking speed
