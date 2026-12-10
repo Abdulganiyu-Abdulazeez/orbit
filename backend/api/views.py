@@ -917,13 +917,39 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
 # --- Google OAuth Login ---
 
 
-def _fetch_google_userinfo(access_token: str) -> dict:
-    req = urllib.request.Request(
-        GOOGLE_USERINFO_URL,
-        headers={"Authorization": f"Bearer {access_token}"},
-    )
+class GoogleTokenAudienceError(Exception):
+    pass
+
+
+def _get_json(url: str, headers: dict | None = None) -> dict:
+    req = urllib.request.Request(url, headers=headers or {})
     with urllib.request.urlopen(req, timeout=10) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+def _fetch_google_userinfo(access_token: str) -> dict:
+    """
+    Validate a Google access token and return the user's profile.
+
+    tokeninfo tells us which OAuth client the token was issued to. Without this check,
+    an access token minted for *any* Google app the user signed into could be replayed here.
+    """
+    tokeninfo = _get_json(
+        f"{GOOGLE_TOKENINFO_URL}?access_token={urllib.parse.quote(access_token)}"
+    )
+    expected_client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
+    if expected_client_id:
+        if expected_client_id not in {tokeninfo.get("aud"), tokeninfo.get("azp")}:
+            raise GoogleTokenAudienceError("Token was not issued for this application.")
+    elif not settings.DEBUG:
+        raise GoogleTokenAudienceError("GOOGLE_OAUTH_CLIENT_ID is not configured on the server.")
+    else:
+        logger.warning("GOOGLE_OAUTH_CLIENT_ID is unset; skipping token audience check (DEBUG only).")
+
+    userinfo = _get_json(GOOGLE_USERINFO_URL, {"Authorization": f"Bearer {access_token}"})
+    if userinfo.get("sub") != tokeninfo.get("sub"):
+        raise GoogleTokenAudienceError("Token subject mismatch.")
+    return userinfo
 
 
 def _generate_unique_username(email: str) -> str:
@@ -949,6 +975,11 @@ class GoogleLogin(APIView):
 
         try:
             userinfo = _fetch_google_userinfo(access_token)
+        except GoogleTokenAudienceError:
+            return Response(
+                {"error": "This Google token was not issued for Orbit."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
         except urllib.error.HTTPError:
             return Response(
                 {"error": "Invalid or expired Google access token."},
@@ -968,10 +999,18 @@ class GoogleLogin(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        user = (
-            User.objects.filter(google_id=google_id).first()
-            or User.objects.filter(email__iexact=email).first()
-        )
+        email_verified = str(userinfo.get("email_verified", "")).lower() == "true"
+        user = User.objects.filter(google_id=google_id).first()
+        if user is None:
+            existing = User.objects.filter(email__iexact=email).first()
+            if existing is not None:
+                # Only link an existing account by email when Google vouches for the address.
+                if not email_verified:
+                    return Response(
+                        {"error": "Your Google email address is not verified."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                user = existing
         if user is None:
             user = User.objects.create_user(
                 username=_generate_unique_username(email),
