@@ -309,8 +309,17 @@ class Command(BaseCommand):
             action="store_true",
             help="Also query the public OpenStreetMap Overpass API for additional UNILAG POIs.",
         )
+        parser.add_argument(
+            "--mark-verified",
+            action="store_true",
+            help=(
+                "Mark seeded landmarks and shortcuts as community-verified. Only use this after "
+                "the coordinates have been checked on the ground; otherwise they start unverified."
+            ),
+        )
 
     def handle(self, *args, **options):
+        trusted = options["mark_verified"]
         campus, created = Campus.objects.update_or_create(
             slug=UNILAG_ZONE["slug"],
             defaults={
@@ -339,9 +348,9 @@ class Command(BaseCommand):
                     "latitude": item["latitude"],
                     "longitude": item["longitude"],
                     "description": item["description"],
-                    "is_verified": True,
-                    "confirmation_count": 3,
-                    "last_confirmed_at": timezone.now(),
+                    "is_verified": trusted,
+                    "confirmation_count": 0,
+                    "last_confirmed_at": timezone.now() if trusted else None,
                     "status": "active",
                 },
             )
@@ -368,10 +377,10 @@ class Command(BaseCommand):
                     "coordinates": sc["coordinates"],
                     "distance_meters": dist,
                     "estimated_walk_seconds": walk_sec,
-                    "walk_count": 10,
+                    "walk_count": 0,
                     "is_well_lit": sc["is_well_lit"],
                     "daytime_only": sc["daytime_only"],
-                    "is_verified": True,
+                    "is_verified": trusted,
                 },
             )
             if was_created:
