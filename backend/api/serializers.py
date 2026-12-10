@@ -151,6 +151,9 @@ class ReviewSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         request = self.context.get("request")
+        # A review belongs to one place; moving it would bypass the one-review-per-place rule.
+        if self.instance is not None and "location" in attrs and attrs["location"] != self.instance.location:
+            raise serializers.ValidationError({"location": "A review cannot be moved to another location."})
         if self.instance is None and request and request.user.is_authenticated:
             location = attrs.get("location")
             if location and Review.objects.filter(user=request.user, location=location).exists():

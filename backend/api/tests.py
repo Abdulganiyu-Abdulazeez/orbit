@@ -366,3 +366,21 @@ class BackendAuthAndApiTests(TestCase):
             status.HTTP_403_FORBIDDEN,
         )
         self.assertEqual(self.client.delete(f"/api/events/{ev['id']}/").status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_review_cannot_be_moved_to_another_location(self):
+        token = self._google_login_and_get_token("reviewer@gmail.com", "Reviewer")
+        other = Location.objects.create(
+            campus=self.campus, name="Senate", latitude=6.517, longitude=3.39, type="landmark"
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        review = self.client.post(
+            "/api/reviews/", {"location": self.location.id, "rating": 4, "comment": "Quiet"}, format="json"
+        )
+        self.assertEqual(review.status_code, status.HTTP_201_CREATED)
+
+        moved = self.client.patch(f"/api/reviews/{review.data['id']}/", {"location": other.id}, format="json")
+        self.assertEqual(moved.status_code, status.HTTP_400_BAD_REQUEST)
+
+        edited = self.client.patch(f"/api/reviews/{review.data['id']}/", {"rating": 5}, format="json")
+        self.assertEqual(edited.status_code, status.HTTP_200_OK)
+        self.assertEqual(edited.data["location"], self.location.id)
