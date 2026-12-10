@@ -38,14 +38,13 @@ import {
 } from './services/api';
 
 const ProtectedRoute = ({ children }: { children: ReactNode }) => {
-  const [status, setStatus] = useState<'checking' | 'authenticated' | 'unauthenticated'>('checking');
+  const [status, setStatus] = useState<'checking' | 'authenticated' | 'unauthenticated'>(() =>
+    getStoredToken() ? 'checking' : 'unauthenticated'
+  );
 
   useEffect(() => {
     const token = getStoredToken();
-    if (!token) {
-      setStatus('unauthenticated');
-      return;
-    }
+    if (!token) return;
 
     let cancelled = false;
     verifyToken(token)
