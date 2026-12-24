@@ -212,7 +212,7 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
               {searching
                 ? 'Searching…'
                 : failed
-                  ? 'Search needs an internet connection. Check it and try again.'
+                  ? 'Search beyond campus is not answering right now. Try again in a moment.'
                   : 'Nothing found. Try another name or a nearby street.'}
             </p>
           )}
