@@ -401,3 +401,21 @@
   scale: 0 1;
   opacity: 0;
 }
+
+/* Weather, server and account buttons leave with the panels */
+.top-extras {
+  transition:
+    translate var(--slide),
+    opacity 0.25s ease,
+    visibility 0s;
+}
+
+.top-extras[inert] {
+  translate: 0 -72px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    translate var(--slide),
+    opacity 0.25s ease,
+    visibility 0s 0.46s;
+}
