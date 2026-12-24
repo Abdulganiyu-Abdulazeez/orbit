@@ -1,7 +1,9 @@
 from datetime import timedelta
+from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework import status
@@ -9,6 +11,7 @@ from rest_framework.test import APIClient
 
 from auth_api.models import AuthToken
 
+from .geo import haversine_meters
 from .models import Campus, CommunityShortcut, Location
 
 User = get_user_model()
@@ -414,3 +417,22 @@ class BackendAuthAndApiTests(TestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {other}")
         self.assertEqual(self.client.get("/api/saved-places/").data, [])
         self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_seed_corrects_old_guesses_but_not_community_edits(self):
+        call_command("seed_unilag", verbosity=0, stdout=StringIO())
+        campus = Campus.objects.get(slug="unilag-akoka")
+        jaja = Location.objects.get(campus=campus, name="Jaja Hall")
+        Location.objects.filter(pk=jaja.pk).update(latitude=6.5184, longitude=3.3937, confirmation_count=2)
+        Location.objects.filter(campus=campus, name="Moremi Hall").update(latitude=6.5, longitude=3.4)
+        Location.objects.create(
+            campus=campus, name="Yem Yem Supermarket", latitude=6.5153, longitude=3.3916, type="eatery"
+        )
+
+        call_command("seed_unilag", verbosity=0, stdout=StringIO())
+        jaja.refresh_from_db()
+        mariere = Location.objects.get(campus=campus, name="Mariere Hall")
+        self.assertEqual(jaja.confirmation_count, 2)
+        gap = haversine_meters(jaja.latitude, jaja.longitude, mariere.latitude, mariere.longitude)
+        self.assertLess(gap, 250)
+        self.assertEqual(Location.objects.get(campus=campus, name="Moremi Hall").latitude, 6.5)
+        self.assertFalse(Location.objects.filter(campus=campus, name="Yem Yem Supermarket").exists())
