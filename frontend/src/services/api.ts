@@ -149,6 +149,18 @@ export interface ContributorStats {
   badges: string[];
 }
 
+/** A spot the person kept for themselves, under their own name for it. */
+export interface SavedPlace {
+  id: number;
+  name: string;
+  detail: string;
+  latitude: number;
+  longitude: number;
+  created_at: string;
+}
+
+export type NewSavedPlace = Omit<SavedPlace, 'id' | 'created_at'>;
+
 export interface PrivateZone {
   id: number;
   label: string;
@@ -525,6 +537,25 @@ export const createReview = async (payload: {
 };
 
 // --- Phase 3: Auto-Map, Private Zones, Traces & Shortcuts ---
+
+export const getSavedPlaces = async (): Promise<SavedPlace[]> => {
+  const res = await api.get<SavedPlace[]>('saved-places/');
+  return res.data;
+};
+
+export const createSavedPlace = async (place: NewSavedPlace): Promise<SavedPlace> => {
+  const res = await api.post<SavedPlace>('saved-places/', place);
+  return res.data;
+};
+
+export const renameSavedPlace = async (id: number, name: string): Promise<SavedPlace> => {
+  const res = await api.patch<SavedPlace>(`saved-places/${id}/`, { name });
+  return res.data;
+};
+
+export const deleteSavedPlace = async (id: number): Promise<void> => {
+  await api.delete(`saved-places/${id}/`);
+};
 
 export const getPrivateZones = async (): Promise<PrivateZone[]> => {
   const res = await api.get<PrivateZone[]>('private-zones/');
