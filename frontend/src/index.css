@@ -611,3 +611,123 @@
   color: #ffffff;
   background: rgba(255, 255, 255, 0.12);
 }
+
+/* Arrivals. Each one answers something the person did, apart from the first page load. */
+@keyframes slide-from-left {
+  from {
+    translate: -36px 0;
+    opacity: 0;
+  }
+}
+
+@keyframes slide-from-right {
+  from {
+    translate: 48px 0;
+    opacity: 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    translate: 0 16px;
+    opacity: 0;
+  }
+}
+
+@keyframes drop-in {
+  from {
+    translate: 0 -12px;
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes grow-in {
+  from {
+    scale: 0.9;
+    opacity: 0;
+  }
+}
+
+@keyframes pin-in {
+  from {
+    scale: 0;
+  }
+  60% {
+    scale: 1.12;
+  }
+}
+
+.left-dock > * {
+  animation: slide-from-left 0.6s var(--ease-out) backwards;
+}
+
+.left-dock > :nth-child(2) {
+  animation-delay: 0.07s;
+}
+
+.left-dock > :nth-child(3) {
+  animation-delay: 0.14s;
+}
+
+aside.side-dock {
+  animation: slide-from-right 0.6s var(--ease-out) backwards;
+}
+
+.dock-enter {
+  animation: slide-from-right 0.4s var(--ease-out) backwards;
+}
+
+.panel-swap {
+  animation: fade-in 0.28s ease backwards;
+}
+
+.row-in {
+  animation: rise-in 0.4s var(--ease-out) backwards;
+}
+
+.menu-in {
+  transform-origin: bottom center;
+  animation: grow-in 0.22s var(--ease-out) backwards;
+}
+
+.place-card {
+  transform-origin: bottom center;
+  animation: grow-in 0.32s var(--ease-out) backwards;
+}
+
+.modal-in {
+  animation: fade-in 0.2s ease backwards;
+}
+
+.modal-in > * {
+  animation: rise-in 0.36s var(--ease-out) backwards;
+}
+
+.skeleton {
+  background: rgba(255, 255, 255, 0.07);
+  animation: skeleton 1.3s ease-in-out infinite alternate;
+}
+
+@keyframes skeleton {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}
