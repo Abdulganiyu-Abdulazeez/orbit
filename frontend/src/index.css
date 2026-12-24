@@ -381,3 +381,23 @@
 [data-map='streets'] .glass-effect {
   background: linear-gradient(160deg, rgba(30, 37, 35, 0.93), rgba(15, 20, 19, 0.95));
 }
+
+/* Side panel icon: the filled strip shows whether the panels are out */
+.panel-toggle-fill {
+  position: absolute;
+  top: 4.5px;
+  bottom: 4.5px;
+  width: 4px;
+  border-radius: 1.5px;
+  background: currentColor;
+  left: 4.5px;
+  transform-origin: left;
+  transition:
+    scale var(--slide),
+    opacity 0.2s ease;
+}
+
+.panel-toggle[aria-expanded='false'] .panel-toggle-fill {
+  scale: 0 1;
+  opacity: 0;
+}
