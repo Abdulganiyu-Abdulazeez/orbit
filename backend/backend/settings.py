@@ -3,6 +3,8 @@ Django settings for backend project.
 """
 
 from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlparse
+
 from decouple import config, Csv
 from django.core.exceptions import ImproperlyConfigured
 
@@ -13,7 +15,11 @@ SECRET_KEY = config(
     default="django-insecure-local-dev-only-change-in-production",
 )
 
-DEBUG = config("DJANGO_DEBUG", default=True, cast=bool)
+# Vercel sets this on every build and request
+ON_VERCEL = config("VERCEL", default="") == "1"
+
+# Debug pages must never be public, so on Vercel they stay off unless asked for
+DEBUG = config("DJANGO_DEBUG", default=not ON_VERCEL, cast=bool)
 
 if not DEBUG and SECRET_KEY.startswith("django-insecure"):
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY before running with DJANGO_DEBUG=False.")
