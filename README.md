@@ -36,6 +36,9 @@ python manage.py runserver            # Daphne ASGI server automatically powers 
 The API will be available at `http://localhost:8000/api/` and WebSockets at `ws://localhost:8000/ws/live/`.
 
 ### 3. Frontend (React + Vite + MapLibre)
+
+A production build without `VITE_API_URL` runs in guest mode: map, search, live tracking, directions and on-device saved places, with no accounts or server.
+
 ```bash
 cd frontend
 npm install
