@@ -209,6 +209,22 @@ class PrivateZone(models.Model):
         return f"{self.user} - {self.label}"
 
 
+class SavedPlace(models.Model):
+    """A spot someone kept for themselves under their own name for it. Only they can see it."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_places"
+    )
+    name = models.CharField(max_length=100)
+    detail = models.CharField(max_length=255, blank=True, default="")
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user} - {self.name}"
+
+
 class DwellDismissal(models.Model):
     """Areas where a user asked Orbit not to prompt for spot naming again."""
 
