@@ -60,3 +60,45 @@ export async function connectTomTom(input: string): Promise<void> {
   localStorage.setItem(TOMTOM_STORAGE, key);
   window.location.reload();
 }
+
+// --- Traffic -----------------------------------------------------------------
+
+export interface TrafficReading {
+  currentSpeed: number;
+  freeFlowSpeed: number;
+  /** Current speed as a share of the free-flow speed, 0 to 1. */
+  flow: number;
+  delaySeconds: number;
+  roadClosed: boolean;
+  readAt: number;
+}
+
+/** Live speed on the measured road nearest to a point. Null when no road there is measured. */
+export async function getTrafficNear(
+  point: LatLng,
+  signal?: AbortSignal,
+): Promise<TrafficReading | null> {
+  const url = `https://api.tomtom.com/traffic/services/4/flowSegmentData/relative0/14/json?key=${TOMTOM_KEY}&unit=KMPH&point=${point.lat.toFixed(5)},${point.lng.toFixed(5)}`;
+  const res = await fetch(url, { signal });
+  if (res.status === 400 || res.status === 404) return null;
+  if (res.status === 401 || res.status === 403) throw new Error('TomTom rejected the API key.');
+  if (res.status === 429) throw new Error("Today's free traffic requests are used up.");
+  if (!res.ok) throw new Error('Traffic service is not responding.');
+  const { flowSegmentData: d } = (await res.json()) as {
+    flowSegmentData: {
+      currentSpeed: number;
+      freeFlowSpeed: number;
+      currentTravelTime: number;
+      freeFlowTravelTime: number;
+      roadClosure?: boolean;
+    };
+  };
+  return {
+    currentSpeed: d.currentSpeed,
+    freeFlowSpeed: d.freeFlowSpeed,
+    flow: d.freeFlowSpeed > 0 ? Math.min(1, d.currentSpeed / d.freeFlowSpeed) : 0,
+    delaySeconds: Math.max(0, d.currentTravelTime - d.freeFlowTravelTime),
+    roadClosed: Boolean(d.roadClosure),
+    readAt: Date.now(),
+  };
+}
