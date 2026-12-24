@@ -467,3 +467,77 @@
     width: 100%;
   }
 }
+
+/* Choices with one highlight that glides to the picked one */
+.pill-tabs {
+  position: relative;
+  display: flex;
+  padding: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.07);
+  flex-shrink: 0;
+}
+
+.pill-tabs > button {
+  position: relative;
+  flex: 1 1 auto;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.75);
+  transition:
+    color 0.3s ease,
+    scale 0.2s var(--ease-out);
+}
+
+.pill-tabs > button:hover {
+  color: #ffffff;
+}
+
+.pill-tabs-highlight {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 9999px;
+  background: #ffffff;
+  transition:
+    translate var(--slide),
+    width var(--slide);
+}
+
+.pill-tabs-light > button[aria-pressed='true'] {
+  color: #101514;
+}
+
+.pill-tabs-bar {
+  padding: 0;
+  background: none;
+}
+
+.pill-tabs-bar > button {
+  height: 44px;
+  padding: 0 24px;
+  font-size: 14px;
+}
+
+.pill-tabs-bar > button[aria-pressed='true'] {
+  color: #ffffff;
+}
+
+.pill-tabs-bar .pill-tabs-highlight {
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(16px);
+}
+
+@media (max-width: 767px) {
+  .pill-tabs-bar > button {
+    padding: 0 14px;
+    font-size: 13px;
+  }
+}
