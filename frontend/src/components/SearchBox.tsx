@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getLocations, type Location, type SavedPlace } from '../services/api';
+import { findCampusNames, getCampusNames } from '../services/campusNames';
 import { searchMap, type LatLng, type MapSearchResult } from '../services/liveServices';
+import { haversineMeters } from '../utils/geo';
+import { matchOrbitPlace } from '../utils/mapPlaces';
 import { PLACE_TYPES } from '../utils/placeTypes';
 import { Icon } from './Icon';
 
@@ -15,9 +18,17 @@ interface SearchBoxProps {
 type Hit =
   | { kind: 'saved'; id: string; title: string; detail: string; saved: SavedPlace }
   | { kind: 'campus'; id: string; title: string; detail: string; place: Location }
-  | { kind: 'map'; id: string; title: string; detail: string; result: MapSearchResult };
+  | { kind: 'name' | 'map'; id: string; title: string; detail: string; result: MapSearchResult };
 
-const HEADINGS = { saved: 'Your saved places', campus: 'On campus', map: 'Elsewhere' };
+const HEADINGS = {
+  saved: 'Your saved places',
+  campus: 'On campus',
+  name: 'On campus',
+  map: 'Elsewhere',
+};
+
+/** The wider search can return a campus building the map already named. */
+const SAME_BUILDING_M = 80;
 
 /** Search button that opens into a field. Looks through Orbit's own places and the wider map. */
 export const SearchBox: React.FC<SearchBoxProps> = ({
@@ -30,6 +41,7 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<Hit[]>([]);
+  const [campusNames, setCampusNames] = useState<MapSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
@@ -44,7 +56,11 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
   }, []);
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
+    if (!open) return;
+    inputRef.current?.focus();
+    getCampusNames()
+      .then(setCampusNames)
+      .catch(() => {});
   }, [open]);
 
   // Ctrl+K, or a plain slash when not typing, opens search from anywhere
@@ -118,7 +134,33 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
       detail: s.detail,
       saved: s,
     }));
-  const shown = text.length < 2 ? [] : [...savedHits, ...hits];
+  // So do the names on the campus map, leaving out any that Orbit has its own record of
+  const orbitPlaces = hits.flatMap((hit) => (hit.kind === 'campus' ? [hit.place] : []));
+  const nameHits = findCampusNames(campusNames, text)
+    .filter((result) => !matchOrbitPlace(result, orbitPlaces))
+    .slice(0, 6)
+    .map((result): Hit => ({
+      kind: 'name',
+      id: `name-${result.id}`,
+      title: result.name,
+      detail: result.detail,
+      result,
+    }));
+  const elsewhere = hits.filter(
+    (hit) =>
+      hit.kind === 'map' &&
+      !nameHits.some(
+        (n) =>
+          n.kind === 'name' &&
+          n.title.toLowerCase() === hit.title.toLowerCase() &&
+          haversineMeters(n.result.lat, n.result.lng, hit.result.lat, hit.result.lng) <
+            SAME_BUILDING_M,
+      ),
+  );
+  const shown =
+    text.length < 2
+      ? []
+      : [...savedHits, ...hits.filter((hit) => hit.kind === 'campus'), ...nameHits, ...elsewhere];
 
   const choose = (hit: Hit) => {
     if (hit.kind === 'saved') onSelectSaved(hit.saved);
@@ -186,7 +228,7 @@ export const SearchBox: React.FC<SearchBoxProps> = ({
           <ul id="search-results" role="listbox" aria-label="Search results">
             {shown.map((hit, i) => (
               <React.Fragment key={hit.id}>
-                {(i === 0 || shown[i - 1].kind !== hit.kind) && (
+                {(i === 0 || HEADINGS[shown[i - 1].kind] !== HEADINGS[hit.kind]) && (
                   <li role="presentation" className="px-3 pt-2 pb-1 text-xs text-white/55">
                     {HEADINGS[hit.kind]}
                   </li>
