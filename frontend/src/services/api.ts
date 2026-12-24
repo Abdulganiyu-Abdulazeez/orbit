@@ -354,6 +354,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  if (GUEST_MODE) throw new Error('This version of Orbit has no server.');
   const token = getStoredToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
