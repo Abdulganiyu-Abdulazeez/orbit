@@ -755,21 +755,9 @@ class EventRoomViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["get"], permission_classes=[IsAuthenticated])
     def live(self, request, pk=None):
-        """Return currently active live location sessions for participants inside this Event Room."""
+        """Friends of the current user who are live in this event room right now."""
         event = self.get_object()
-        now = timezone.now()
-        stale_cutoff = now - timedelta(minutes=10)
-        sessions = (
-            LiveShareSession.objects.filter(
-                event=event,
-                is_active=True,
-                expires_at__gt=now,
-                last_latitude__isnull=False,
-                last_longitude__isnull=False,
-            )
-            .filter(Q(last_updated_at__gte=stale_cutoff) | Q(last_updated_at__isnull=True))
-            .select_related("user", "user__profile", "event")
-        )
+        sessions = _live_sessions_visible_to(request.user).filter(event=event)
         return Response(LiveShareSessionSerializer(sessions, many=True).data, status=status.HTTP_200_OK)
 
 
