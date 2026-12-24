@@ -657,9 +657,16 @@ class FriendshipViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        if decision in {"accept", "decline"} and friendship.status != "pending":
+            return Response(
+                {"error": "This request is no longer waiting for an answer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         status_map = {"accept": "accepted", "decline": "declined", "block": "blocked"}
         friendship.status = status_map[decision]
-        friendship.save(update_fields=["status", "updated_at"])
+        friendship.blocked_by = request.user if decision == "block" else None
+        friendship.save(update_fields=["status", "blocked_by", "updated_at"])
         return Response(self.get_serializer(friendship).data, status=status.HTTP_200_OK)
 
 
