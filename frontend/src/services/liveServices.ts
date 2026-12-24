@@ -278,3 +278,47 @@ export async function searchMap(
       };
     });
 }
+
+// --- Weather -----------------------------------------------------------------
+
+export interface Weather {
+  temperature: number;
+  high: number;
+  low: number;
+  windKmh: number;
+  visibilityKm: number | null;
+  description: string;
+}
+
+function describeWeather(code: number): string {
+  if (code === 0) return 'Clear';
+  if (code <= 2) return 'Partly cloudy';
+  if (code === 3) return 'Cloudy';
+  if (code <= 48) return 'Foggy';
+  if (code <= 57) return 'Drizzle';
+  if (code <= 67 || (code >= 80 && code <= 82)) return 'Rain';
+  if (code >= 95) return 'Thunderstorm';
+  return 'Mixed';
+}
+
+export async function getWeather(at: LatLng): Promise<Weather> {
+  const d = await getJson<{
+    current: {
+      temperature_2m: number;
+      weather_code: number;
+      wind_speed_10m: number;
+      visibility?: number | null;
+    };
+    daily: { temperature_2m_max: number[]; temperature_2m_min: number[] };
+  }>(
+    `https://api.open-meteo.com/v1/forecast?latitude=${at.lat}&longitude=${at.lng}&current=temperature_2m,weather_code,wind_speed_10m,visibility&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto`,
+  );
+  return {
+    temperature: d.current.temperature_2m,
+    high: d.daily.temperature_2m_max[0],
+    low: d.daily.temperature_2m_min[0],
+    windKmh: d.current.wind_speed_10m,
+    visibilityKm: d.current.visibility != null ? d.current.visibility / 1000 : null,
+    description: describeWeather(d.current.weather_code),
+  };
+}
