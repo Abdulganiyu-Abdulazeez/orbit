@@ -921,3 +921,38 @@ aside.side-dock {
     opacity: 0.4;
   }
 }
+
+/* Friends and events */
+.orbit-friend-pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.orbit-friend-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background: #d6f26b;
+  border: 2px solid #ffffff;
+  color: #101514;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 6px rgba(214, 242, 107, 0.25);
+}
+
+.orbit-event-badge {
+  padding: 5px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #101514;
+  background: #d6f26b;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
