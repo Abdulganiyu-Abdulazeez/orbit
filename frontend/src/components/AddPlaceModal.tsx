@@ -9,6 +9,7 @@ import {
   type Location,
   type LocationType,
 } from '../services/api';
+import { Select } from './Select';
 
 interface AddPlaceModalProps {
   campus: Campus;
@@ -197,18 +198,13 @@ export const AddPlaceModal: React.FC<AddPlaceModalProps> = ({
               <label htmlFor="place-type" className="block text-xs font-semibold text-white/70 mb-1">
                 Category *
               </label>
-              <select
+              <Select
                 id="place-type"
                 value={type}
-                onChange={(e) => setType(e.target.value as LocationType)}
-                className="w-full h-11 glass-input rounded-xl px-3 text-sm bg-[#111928]"
-              >
-                {TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setType}
+                options={TYPE_OPTIONS}
+                className="w-full !h-11 !rounded-xl"
+              />
             </div>
 
             <div>
