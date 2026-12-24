@@ -2,6 +2,8 @@
 
 Orbit is a hyper-local, community-driven mapping and live social navigation platform built on **OpenStreetMap** and **MapLibre GL JS**. Designed first for dense local communities like the **University of Lagos (UNILAG)**, Orbit bridges the last-mile gap where mainstream maps miss local names, footpaths, shortcuts, and real-time friend location sharing at venues and events.
 
+**Live site:** https://orbitlocalmap.vercel.app
+
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, MapLibre GL JS (OpenStreetMap vector tiles)
