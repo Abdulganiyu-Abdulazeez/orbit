@@ -25,6 +25,16 @@ if not DEBUG and SECRET_KEY.startswith("django-insecure"):
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY before running with DJANGO_DEBUG=False.")
 
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="localhost,127.0.0.1", cast=Csv())
+if ON_VERCEL:
+    # This deployment's own addresses, so previews work without listing each one
+    ALLOWED_HOSTS += [
+        host
+        for host in (
+            config("VERCEL_URL", default=""),
+            config("VERCEL_PROJECT_PRODUCTION_URL", default=""),
+        )
+        if host
+    ]
 
 # CORS Configuration
 CORS_ALLOWED_ORIGINS = config(
