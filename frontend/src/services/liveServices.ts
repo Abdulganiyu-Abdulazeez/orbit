@@ -102,3 +102,138 @@ export async function getTrafficNear(
     readAt: Date.now(),
   };
 }
+
+// --- Directions ------------------------------------------------------
+
+function baseRoute(
+  engine: string,
+  distance: number,
+  duration: number,
+  coordinates: [number, number][],
+  steps: OrbitRouteResponse['steps'],
+): OrbitRouteResponse {
+  return {
+    engine,
+    mode: 'drive',
+    is_estimate: false,
+    distance_meters: distance,
+    duration_seconds: duration,
+    geometry: { type: 'LineString', coordinates },
+    steps,
+    used_shortcuts: [],
+  };
+}
+
+async function tomtomDrive(from: LatLng, to: LatLng): Promise<OrbitRouteResponse> {
+  const data = await getJson<{
+    routes: Array<{
+      summary: {
+        lengthInMeters: number;
+        travelTimeInSeconds: number;
+        trafficDelayInSeconds: number;
+      };
+      legs: Array<{ points: Array<{ latitude: number; longitude: number }> }>;
+      guidance?: {
+        instructions: Array<{
+          message?: string;
+          routeOffsetInMeters: number;
+          travelTimeInSeconds: number;
+          point: { latitude: number; longitude: number };
+        }>;
+      };
+    }>;
+  }>(
+    `https://api.tomtom.com/routing/1/calculateRoute/${from.lat},${from.lng}:${to.lat},${to.lng}/json?key=${TOMTOM_KEY}&traffic=true&travelMode=car&instructionsType=text`,
+  );
+  const route = data.routes[0];
+  if (!route) throw new Error('No driving route found.');
+  const turns = route.guidance?.instructions ?? [];
+  const steps = turns.map((turn, i) => {
+    const next = turns[i + 1];
+    return {
+      instruction: turn.message || 'Continue',
+      distance_meters: next ? next.routeOffsetInMeters - turn.routeOffsetInMeters : 0,
+      duration_seconds: next ? next.travelTimeInSeconds - turn.travelTimeInSeconds : 0,
+      is_shortcut: false,
+      landmark: null,
+      coordinate: [turn.point.longitude, turn.point.latitude] as [number, number],
+    };
+  });
+  return {
+    ...baseRoute(
+      'tomtom',
+      route.summary.lengthInMeters,
+      route.summary.travelTimeInSeconds,
+      route.legs.flatMap((leg) =>
+        leg.points.map((p) => [p.longitude, p.latitude] as [number, number]),
+      ),
+      steps,
+    ),
+    traffic_delay_seconds: route.summary.trafficDelayInSeconds,
+  };
+}
+
+/** Routes over OpenStreetMap's own paths, for a car or on foot. */
+async function osrmRoute(
+  profile: 'car' | 'foot',
+  from: LatLng,
+  to: LatLng,
+): Promise<OrbitRouteResponse> {
+  const data = await getJson<{
+    routes: Array<{
+      distance: number;
+      duration: number;
+      geometry: { coordinates: [number, number][] };
+      legs: Array<{
+        steps: Array<{
+          name: string;
+          distance: number;
+          duration: number;
+          maneuver: { type: string; modifier?: string; location: [number, number] };
+        }>;
+      }>;
+    }>;
+  }>(
+    `https://routing.openstreetmap.de/routed-${profile}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`,
+  );
+  const route = data.routes[0];
+  if (!route) throw new Error('No route found.');
+  const steps = route.legs.flatMap((leg) =>
+    leg.steps.map((s) => {
+      const road = s.name ? ` onto ${s.name}` : '';
+      const { type, modifier } = s.maneuver;
+      let instruction = `Continue${road}`;
+      if (type === 'depart') instruction = `Start${s.name ? ` on ${s.name}` : ''}`;
+      else if (type === 'arrive') instruction = 'Arrive at your destination';
+      else if (type.includes('roundabout') || type === 'rotary')
+        instruction = `Take the roundabout${road}`;
+      else if (modifier === 'uturn') instruction = `Make a U-turn${road}`;
+      else if (modifier && modifier !== 'straight') instruction = `Turn ${modifier}${road}`;
+      return {
+        instruction,
+        distance_meters: s.distance,
+        duration_seconds: s.duration,
+        is_shortcut: false,
+        landmark: null,
+        coordinate: s.maneuver.location,
+      };
+    }),
+  );
+  return {
+    ...baseRoute(
+      `osrm-${profile}`,
+      route.distance,
+      route.duration,
+      route.geometry.coordinates,
+      steps,
+    ),
+    mode: profile === 'car' ? 'drive' : 'paved',
+  };
+}
+
+export function computeDriveRoute(from: LatLng, to: LatLng): Promise<OrbitRouteResponse> {
+  return TRAFFIC_ENABLED ? tomtomDrive(from, to) : osrmRoute('car', from, to);
+}
+
+/** Walking without the Orbit server: real paths, but no community shortcuts. */
+export const computeWalkRoute = (from: LatLng, to: LatLng) => osrmRoute('foot', from, to);
