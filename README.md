@@ -28,7 +28,7 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed_unilag          # Seeds UNILAG Akoka zone, 25 landmarks/aliases, 5 shortcuts (unverified)
+python manage.py seed_unilag          # Adds 45 UNILAG places at their OpenStreetMap positions (unverified)
 # After checking the coordinates on campus: python manage.py seed_unilag --mark-verified
 # Optional: python manage.py seed_unilag --fetch-osm
 python manage.py runserver            # Daphne ASGI server automatically powers REST + ws://.../ws/live/
