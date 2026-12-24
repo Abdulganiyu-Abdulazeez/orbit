@@ -12,18 +12,25 @@ import {
   sendFriendRequest,
   startLiveShare,
   stopAllLiveShares,
-  type Campus,
   type EventRoom,
   type Friendship,
   type LiveShareSession,
-  type Location,
   type PublicUser,
 } from '../services/api';
+import { PillTabs } from './PillTabs';
+import { Select } from './Select';
+
+/** The place that is open on the map. */
+export interface PickedSpot {
+  locationId: number | null;
+  name: string;
+  lat: number;
+  lng: number;
+}
 
 interface SocialPanelProps {
+  pickedSpot: PickedSpot | null;
   currentUserId: number | null;
-  campus: Campus | null;
-  selectedPlace: Location | null;
   liveFriends: LiveShareSession[];
   activeMyShares: LiveShareSession[];
   microZone: string;
@@ -46,8 +53,7 @@ const MICRO_ZONE_PRESETS = [
 
 export const SocialPanel: React.FC<SocialPanelProps> = ({
   currentUserId,
-  campus,
-  selectedPlace,
+  pickedSpot,
   liveFriends,
   activeMyShares,
   microZone,
@@ -72,6 +78,7 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
   const [showCreateEvent, setShowCreateEvent] = useState(false);
   const [eventTitle, setEventTitle] = useState('');
   const [venueName, setVenueName] = useState('');
+  const [eventSpot, setEventSpot] = useState<PickedSpot | null>(null);
   const [durationHours, setDurationHours] = useState(4);
   const [joinCode, setJoinCode] = useState('');
   const [shareMinutes, setShareMinutes] = useState(120);
@@ -95,10 +102,10 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
   }, []);
 
   useEffect(() => {
-    if (selectedPlace && showCreateEvent && !venueName) {
-      setVenueName(selectedPlace.name);
-    }
-  }, [selectedPlace, showCreateEvent, venueName]);
+    if (!pickedSpot || !showCreateEvent) return;
+    setEventSpot(pickedSpot);
+    setVenueName(pickedSpot.name);
+  }, [pickedSpot, showCreateEvent]);
 
   useEffect(() => {
     if (userSearch.trim().length < 2) {
@@ -155,12 +162,14 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
 
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!eventSpot) {
+      toast.error('Tap the venue on the map first, so friends are sent to the right place.');
+      return;
+    }
     if (!eventTitle.trim() || !venueName.trim()) {
       toast.error('Enter an event title and venue name.');
       return;
     }
-    const targetLat = selectedPlace?.latitude ?? campus?.latitude ?? 6.5158;
-    const targetLng = selectedPlace?.longitude ?? campus?.longitude ?? 3.3898;
     const endsAt = new Date(Date.now() + durationHours * 3600 * 1000).toISOString();
 
     setBusy(true);
@@ -168,15 +177,16 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
       const created = await createEventRoom({
         title: eventTitle.trim(),
         venue_name: venueName.trim(),
-        location: selectedPlace?.id ?? null,
-        latitude: targetLat,
-        longitude: targetLng,
+        location: eventSpot.locationId,
+        latitude: eventSpot.lat,
+        longitude: eventSpot.lng,
         ends_at: endsAt,
       });
       setEvents((prev) => [created, ...prev]);
       onSelectEvent(created);
       setEventTitle('');
       setVenueName('');
+      setEventSpot(null);
       setShowCreateEvent(false);
       toast.success(`Event Room created! Invite code: ${created.invite_code}`);
     } catch (err) {
@@ -253,31 +263,20 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
 
   return (
     <div className="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto pr-1">
-      <div className="grid grid-cols-2 gap-1.5">
-        <button
-          type="button"
-          onClick={() => setSubTab('events')}
-          className={`py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-            subTab === 'events' ? 'bg-blue-500 text-white' : 'glass-card text-white/70'
-          }`}
-        >
-          Events &amp; Live ({liveFriends.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('friends')}
-          className={`py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-            subTab === 'friends' ? 'bg-blue-500 text-white' : 'glass-card text-white/70'
-          }`}
-        >
-          Connections ({acceptedFriends.length})
-        </button>
-      </div>
+      <PillTabs
+        label="Friends and events"
+        value={subTab}
+        onChange={setSubTab}
+        options={[
+          { value: 'events', label: `Events & live (${liveFriends.length})` },
+          { value: 'friends', label: `Connections (${acceptedFriends.length})` },
+        ]}
+      />
 
       {/* Live Location Sharing Controls */}
       <div className="glass-card rounded-xl p-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold">
+          <span className="text-xs font-medium">
             {isCurrentlySharing ? '🟢 Sharing Live Now' : 'Live Location Share'}
           </span>
           {isCurrentlySharing && (
@@ -285,29 +284,22 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
               type="button"
               disabled={busy}
               onClick={() => void handleStopLive()}
-              className="px-2.5 py-1 rounded-lg bg-red-500/25 hover:bg-red-500/35 text-[11px] font-bold text-red-200"
+              className="px-2.5 py-1 rounded-lg bg-red-500/25 hover:bg-red-500/35 text-[11.5px] font-medium text-red-200"
             >
               Ghost Mode (Stop)
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {[30, 60, 120, 240].map((mins) => (
-            <button
-              key={mins}
-              type="button"
-              onClick={() => setShareMinutes(mins)}
-              className={`flex-1 py-1 rounded-lg text-[11px] font-semibold ${
-                shareMinutes === mins
-                  ? 'bg-blue-500/30 border border-blue-400/50 text-blue-200'
-                  : 'bg-white/5 text-white/60'
-              }`}
-            >
-              {mins < 60 ? `${mins}m` : `${mins / 60}h`}
-            </button>
-          ))}
-        </div>
+        <PillTabs
+          label="How long to share"
+          value={shareMinutes}
+          onChange={setShareMinutes}
+          options={[30, 60, 120, 240].map((mins) => ({
+            value: mins,
+            label: mins < 60 ? `${mins}m` : `${mins / 60}h`,
+          }))}
+        />
 
         <div className="space-y-1.5">
           <input
@@ -323,7 +315,7 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
                 key={preset}
                 type="button"
                 onClick={() => onChangeMicroZone(preset)}
-                className="px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-[10px] text-white/70"
+                className="px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-[11.5px] text-white/70"
               >
                 {preset}
               </button>
@@ -335,7 +327,7 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
           type="button"
           disabled={busy}
           onClick={() => void handleStartLive('friends')}
-          className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-xs font-bold"
+          className="w-full py-2 rounded-xl bg-white text-black hover:bg-white/85 disabled:opacity-50 text-xs font-medium"
         >
           Share Live With All Connections
         </button>
@@ -344,28 +336,28 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
       {/* Live Friends Radar List */}
       {liveFriends.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+          <p className="text-[11.5px] font-medium text-accent">
             Friends Live Right Now
           </p>
           {liveFriends.map((sess) => (
             <div
               key={sess.id}
-              className="glass-card rounded-xl p-2.5 border-emerald-400/25 flex items-center justify-between gap-2"
+              className="glass-card rounded-xl p-2.5 border-accent/25 flex items-center justify-between gap-2"
             >
               <button
                 type="button"
                 onClick={() => onFocusFriend(sess)}
                 className="text-left min-w-0 flex-1"
               >
-                <p className="text-xs font-bold truncate">{sess.user_info.name}</p>
-                <p className="text-[10px] text-emerald-300 truncate">
+                <p className="text-xs font-medium truncate">{sess.user_info.name}</p>
+                <p className="text-[11.5px] text-accent truncate">
                   {sess.micro_zone || sess.event_title || 'Live on map'}
                 </p>
               </button>
               <button
                 type="button"
                 onClick={() => onOpenCompass(sess)}
-                className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-[11px] font-bold text-emerald-200 shrink-0"
+                className="px-2.5 py-1.5 rounded-lg bg-accent/20 hover:bg-accent/30 text-[11.5px] font-medium text-accent shrink-0"
               >
                 Compass
               </button>
@@ -388,7 +380,7 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
             <button
               type="submit"
               disabled={busy || !joinCode.trim()}
-              className="px-3 h-9 rounded-xl bg-blue-500 hover:bg-blue-600 disabled:opacity-50 text-xs font-bold"
+              className="px-3 h-9 rounded-xl bg-white text-black hover:bg-white/85 disabled:opacity-50 text-xs font-medium"
             >
               Join
             </button>
@@ -416,28 +408,29 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
                 type="text"
                 value={venueName}
                 onChange={(e) => setVenueName(e.target.value)}
-                placeholder="Venue (uses selected place if chosen)"
+                placeholder="Venue name"
                 className="w-full h-9 glass-input rounded-lg px-2.5 text-xs"
                 required
               />
+              <p className={`text-xs ${eventSpot ? 'text-white/70' : 'text-[#ffd59a]'}`}>
+                {eventSpot
+                  ? `Pinned at ${eventSpot.name}. Tap another place to move it.`
+                  : 'Tap the venue on the map, or search for it, to pin the event there.'}
+              </p>
               <div className="flex items-center justify-between text-xs text-white/70">
                 <span>Duration (hours)</span>
-                <select
+                <Select
+                  label="Duration"
                   value={durationHours}
-                  onChange={(e) => setDurationHours(Number(e.target.value))}
-                  className="glass-input rounded-lg px-2 py-1 text-xs bg-[#111928]"
-                >
-                  {[2, 4, 6, 8, 12].map((h) => (
-                    <option key={h} value={h}>
-                      {h} hours
-                    </option>
-                  ))}
-                </select>
+                  onChange={setDurationHours}
+                  options={[2, 4, 6, 8, 12].map((h) => ({ value: h, label: `${h} hours` }))}
+                  className="w-[120px]"
+                />
               </div>
               <button
                 type="submit"
-                disabled={busy}
-                className="w-full py-2 rounded-lg bg-blue-500 hover:bg-blue-600 text-xs font-bold"
+                disabled={busy || !eventSpot}
+                className="w-full py-2 disabled:opacity-40 rounded-lg bg-white text-black hover:bg-white/85 text-xs font-medium"
               >
                 Create Event Room
               </button>
@@ -467,15 +460,15 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
                         onClick={() => onSelectEvent(isSelected ? null : ev)}
                         className="text-left min-w-0 flex-1"
                       >
-                        <h4 className="text-xs font-bold truncate">{ev.title}</h4>
-                        <p className="text-[11px] text-white/60 truncate">
+                        <h4 className="text-xs font-medium truncate">{ev.title}</h4>
+                        <p className="text-[11.5px] text-white/60 truncate">
                           📍 {ev.venue_name} • {ev.participant_count} joined
                         </p>
                       </button>
                       <button
                         type="button"
                         onClick={() => void copyInviteLink(ev)}
-                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold shrink-0"
+                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11.5px] font-medium shrink-0"
                         title="Copy invite link"
                       >
                         {ev.invite_code}
@@ -485,7 +478,7 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onRouteToEvent(ev)}
-                        className="py-1.5 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 text-[11px] font-semibold text-blue-200"
+                        className="py-1.5 rounded-lg bg-accent/20 hover:bg-accent/30 text-[11.5px] font-semibold text-accent"
                       >
                         Route to Venue
                       </button>
@@ -493,7 +486,7 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleStartLive('event', ev.id)}
-                        className="py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-[11px] font-semibold text-emerald-200"
+                        className="py-1.5 rounded-lg bg-accent/20 hover:bg-accent/30 text-[11.5px] font-semibold text-accent"
                       >
                         Share Live Here
                       </button>
@@ -520,13 +513,13 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
                 {searchResults.map((u) => (
                   <div key={u.id} className="flex items-center justify-between gap-2 px-1.5 py-1">
                     <div className="min-w-0">
-                      <p className="text-xs font-bold truncate">{u.name}</p>
-                      <p className="text-[10px] text-white/50 truncate">@{u.username}</p>
+                      <p className="text-xs font-medium truncate">{u.name}</p>
+                      <p className="text-[11.5px] text-white/50 truncate">@{u.username}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleSendFriendRequest(u.id)}
-                      className="px-2.5 py-1 rounded-lg bg-blue-500 hover:bg-blue-600 text-[11px] font-bold shrink-0"
+                      className="px-2.5 py-1 rounded-lg bg-white text-black hover:bg-white/85 text-[11.5px] font-medium shrink-0"
                     >
                       Add
                     </button>
@@ -539,7 +532,7 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
           {/* Incoming requests */}
           {incomingRequests.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-blue-300">
+              <p className="text-[11.5px] font-medium text-accent">
                 Incoming Requests
               </p>
               {incomingRequests.map((req) => (
@@ -548,21 +541,21 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
                   className="glass-card rounded-xl p-2.5 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-bold truncate">{req.requester_info.name}</p>
-                    <p className="text-[10px] text-white/50">@{req.requester_info.username}</p>
+                    <p className="text-xs font-medium truncate">{req.requester_info.name}</p>
+                    <p className="text-[11.5px] text-white/50">@{req.requester_info.username}</p>
                   </div>
                   <div className="flex gap-1">
                     <button
                       type="button"
                       onClick={() => void handleRespond(req.id, 'accept')}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-500 text-[11px] font-bold"
+                      className="px-2.5 py-1 rounded-lg bg-white text-black text-[11.5px] font-medium"
                     >
                       Accept
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleRespond(req.id, 'decline')}
-                      className="px-2 py-1 rounded-lg glass-card text-[11px]"
+                      className="px-2 py-1 rounded-lg glass-card text-[11.5px]"
                     >
                       ✕
                     </button>
@@ -574,7 +567,7 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
 
           {/* Accepted friends */}
           <div className="space-y-1.5">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-white/60">
+            <p className="text-[11.5px] font-medium text-white/60">
               Your Connections
             </p>
             {acceptedFriends.length === 0 ? (
@@ -590,13 +583,13 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
                     className="glass-card rounded-xl p-2.5 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-bold truncate">{other.name}</p>
-                      <p className="text-[10px] text-white/50">@{other.username}</p>
+                      <p className="text-xs font-medium truncate">{other.name}</p>
+                      <p className="text-[11.5px] text-white/50">@{other.username}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleRemoveFriend(f.id)}
-                      className="px-2 py-1 rounded-lg hover:bg-red-500/20 text-[10px] text-white/50 hover:text-red-200"
+                      className="px-2 py-1 rounded-lg hover:bg-red-500/20 text-[11.5px] text-white/50 hover:text-red-200"
                     >
                       Remove
                     </button>
@@ -607,7 +600,7 @@ export const SocialPanel: React.FC<SocialPanelProps> = ({
           </div>
 
           {outgoingRequests.length > 0 && (
-            <p className="text-[11px] text-white/45">
+            <p className="text-[11.5px] text-white/45">
               {outgoingRequests.length} pending sent request{outgoingRequests.length > 1 ? 's' : ''}
             </p>
           )}
