@@ -956,3 +956,44 @@ aside.side-dock {
   white-space: nowrap;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
 }
+
+/* MapLibre's own chrome */
+.orbit-popup {
+  z-index: 6;
+  font: inherit;
+}
+
+.orbit-popup .maplibregl-popup-content {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.orbit-popup .maplibregl-popup-tip {
+  display: none;
+}
+
+.maplibregl-ctrl-attrib {
+  z-index: 6;
+  font-size: 10px;
+}
+
+/* Keep the map credits visible beside the panels */
+.maplibregl-map .maplibregl-ctrl-bottom-left {
+  bottom: 42vh;
+}
+
+[data-right='closed'] .maplibregl-map .maplibregl-ctrl-bottom-left {
+  bottom: 72px;
+}
+
+@media (min-width: 1024px) {
+  .map-layout .maplibregl-map .maplibregl-ctrl-bottom-left {
+    left: calc(var(--left-space) - 8px);
+    bottom: 0;
+  }
+
+  .map-layout.map-dock-raised .maplibregl-map .maplibregl-ctrl-bottom-left {
+    bottom: 176px;
+  }
+}
