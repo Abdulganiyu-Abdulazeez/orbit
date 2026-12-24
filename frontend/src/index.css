@@ -731,3 +731,110 @@ aside.side-dock {
     transition-delay: 0s !important;
   }
 }
+
+/* Place markers */
+.orbit-pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.orbit-pin:hover,
+.orbit-pin-selected {
+  z-index: 3;
+}
+
+.orbit-pin-icon {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pin);
+  background: rgba(22, 29, 27, 0.8);
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    scale 0.3s var(--ease-out);
+  animation: pin-in 0.5s var(--ease-out) backwards;
+}
+
+.orbit-pin-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.orbit-pin:hover .orbit-pin-icon {
+  background: rgba(60, 72, 68, 0.95);
+}
+
+.orbit-pin-selected .orbit-pin-icon {
+  color: #101514;
+  background: var(--pin);
+  border-color: #ffffff;
+  scale: 1.22;
+}
+
+.orbit-pin-saved {
+  z-index: 2;
+}
+
+.orbit-pin-saved .orbit-pin-icon {
+  color: #101514;
+  background: #d6f26b;
+  border-color: #ffffff;
+}
+
+.orbit-pin-badge {
+  position: absolute;
+  top: -7px;
+  right: -8px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: #ffffff;
+  color: #101514;
+  font-size: 10px;
+  line-height: 17px;
+  text-align: center;
+}
+
+.orbit-pin-label,
+.orbit-friend-tag {
+  max-width: 150px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  color: #ffffff;
+  background: rgba(12, 17, 16, 0.82);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Names that would sit on top of each other wait until the marker is looked at */
+.orbit-pin-crowded .orbit-pin-label {
+  visibility: hidden;
+}
+
+.orbit-pin-crowded:hover .orbit-pin-label,
+.orbit-pin-crowded:focus-visible .orbit-pin-label,
+.orbit-pin-crowded.orbit-pin-selected .orbit-pin-label {
+  visibility: visible;
+}
+
+.orbit-search-pin {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #d6f26b;
+  border: 4px solid #101514;
+  box-shadow: 0 0 0 2px #ffffff;
+}
