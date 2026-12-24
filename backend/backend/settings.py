@@ -254,6 +254,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Production transport and cookie hardening (enabled automatically when DJANGO_DEBUG=False)
 if not DEBUG:
+    # Vercel ends HTTPS before Django, so without this every request redirects forever
+    if ON_VERCEL:
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", default=True, cast=bool)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
