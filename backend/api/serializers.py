@@ -12,6 +12,7 @@ from .models import (
     Location,
     LocationEditSuggestion,
     PrivateZone,
+    SavedPlace,
     Review,
     User,
 )
@@ -214,6 +215,16 @@ class PrivateZoneSerializer(serializers.ModelSerializer):
     class Meta:
         model = PrivateZone
         fields = ["id", "label", "latitude", "longitude", "radius_meters", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+
+class SavedPlaceSerializer(serializers.ModelSerializer):
+    latitude = serializers.FloatField(min_value=-90, max_value=90)
+    longitude = serializers.FloatField(min_value=-180, max_value=180)
+
+    class Meta:
+        model = SavedPlace
+        fields = ["id", "name", "detail", "latitude", "longitude", "created_at"]
         read_only_fields = ["id", "created_at"]
 
 

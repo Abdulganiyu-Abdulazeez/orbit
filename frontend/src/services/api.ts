@@ -5,6 +5,19 @@ export const TOKEN_STORAGE_KEY = 'authToken';
 const rawApiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/';
 const API_URL = rawApiUrl.endsWith('/') ? rawApiUrl : `${rawApiUrl}/`;
 
+/**
+ * TEMPORARY: skip login while the UI is being designed. Only active on the Vite dev server,
+ * and turns itself off once VITE_GOOGLE_CLIENT_ID is set. The API still enforces auth.
+ */
+export const AUTH_BYPASS =
+  import.meta.env.DEV && !(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+
+/**
+ * A build without VITE_API_URL has no Orbit server behind it. The map, search, tracking and
+ * directions still work; accounts, friends, events and community places are left out.
+ */
+export const GUEST_MODE = import.meta.env.PROD && !(import.meta.env.VITE_API_URL || '').trim();
+
 export type LocationType =
   | 'lecture_hall'
   | 'hostel'
@@ -136,6 +149,18 @@ export interface ContributorStats {
   badges: string[];
 }
 
+/** A spot the person kept for themselves, under their own name for it. */
+export interface SavedPlace {
+  id: number;
+  name: string;
+  detail: string;
+  latitude: number;
+  longitude: number;
+  created_at: string;
+}
+
+export type NewSavedPlace = Omit<SavedPlace, 'id' | 'created_at'>;
+
 export interface PrivateZone {
   id: number;
   label: string;
@@ -184,8 +209,11 @@ export interface RouteStep {
 
 export interface OrbitRouteResponse {
   engine: string;
-  mode: 'shortcut' | 'paved';
-  avoid_dark: boolean;
+  mode: 'shortcut' | 'paved' | 'drive';
+  /** Part of the line is straight because no real path was found. Never show it as a route. */
+  is_estimate: boolean;
+  /** Seconds lost to traffic. Only on driving routes from a live-traffic provider. */
+  traffic_delay_seconds?: number;
   distance_meters: number;
   duration_seconds: number;
   geometry: {
@@ -328,6 +356,9 @@ export function extractApiError(error: unknown, fallback = 'Request failed'): st
         }
       }
     }
+    if (!error.response) {
+      return `Can't reach the Orbit server at ${new URL(API_URL, window.location.origin).host}. Start the backend and this page will reconnect by itself.`;
+    }
     if (error.message) return error.message;
   }
   return fallback;
@@ -341,6 +372,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  if (GUEST_MODE) throw new Error('This version of Orbit has no server.');
   const token = getStoredToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -361,6 +393,28 @@ export const signOut = async (): Promise<void> => {
 export const verifyToken = async (token: string): Promise<VerifyTokenResponse> => {
   const res = await api.post<VerifyTokenResponse>('auth/verify-token/', { token });
   return res.data;
+};
+
+export const checkBackend = async (): Promise<boolean> => {
+  try {
+    await api.get('health/', { timeout: 4000 });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+let devSession: Promise<void> | null = null;
+
+/** AUTH_BYPASS only: sign in as the backend's local test user (needs ALLOW_DEV_LOGIN=True). */
+export const startDevSession = (): Promise<void> => {
+  devSession ??= api
+    .post<AuthResponse>('auth/dev-login/')
+    .then((res) => setStoredToken(res.data.token))
+    .finally(() => {
+      devSession = null;
+    });
+  return devSession;
 };
 
 export const googleAuth = async (accessToken: string): Promise<AuthResponse> => {
@@ -490,6 +544,25 @@ export const createReview = async (payload: {
 
 // --- Phase 3: Auto-Map, Private Zones, Traces & Shortcuts ---
 
+export const getSavedPlaces = async (): Promise<SavedPlace[]> => {
+  const res = await api.get<SavedPlace[]>('saved-places/');
+  return res.data;
+};
+
+export const createSavedPlace = async (place: NewSavedPlace): Promise<SavedPlace> => {
+  const res = await api.post<SavedPlace>('saved-places/', place);
+  return res.data;
+};
+
+export const renameSavedPlace = async (id: number, name: string): Promise<SavedPlace> => {
+  const res = await api.patch<SavedPlace>(`saved-places/${id}/`, { name });
+  return res.data;
+};
+
+export const deleteSavedPlace = async (id: number): Promise<void> => {
+  await api.delete(`saved-places/${id}/`);
+};
+
 export const getPrivateZones = async (): Promise<PrivateZone[]> => {
   const res = await api.get<PrivateZone[]>('private-zones/');
   return res.data;
@@ -562,7 +635,6 @@ export const computeRoute = async (payload: {
   origin: { lat: number; lng: number };
   destination: { lat: number; lng: number };
   mode?: 'shortcut' | 'paved';
-  avoid_dark?: boolean;
   destination_name?: string;
 }): Promise<OrbitRouteResponse> => {
   const res = await api.post<OrbitRouteResponse>('routes/', payload);

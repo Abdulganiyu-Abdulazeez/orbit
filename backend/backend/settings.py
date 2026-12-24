@@ -75,6 +75,8 @@ AUTHENTICATION_BACKENDS = (
 )
 
 ALLOW_PASSWORD_AUTH = config("ALLOW_PASSWORD_AUTH", default=False, cast=bool)
+# Local development only: one-click login without Google. Ignored unless DEBUG is on.
+ALLOW_DEV_LOGIN = DEBUG and config("ALLOW_DEV_LOGIN", default=False, cast=bool)
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*"]
 ACCOUNT_EMAIL_VERIFICATION = "none"

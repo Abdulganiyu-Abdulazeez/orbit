@@ -191,6 +191,8 @@ def compute_orbit_route(
     full_coords: list[list[float]] = []
     steps: list[dict[str, Any]] = []
     engine_source = "orbit_hybrid"
+    # True once any part is a straight line because the path router gave no answer
+    is_estimate = False
 
     shortcut_plan = (
         _find_shortcut_path((origin_lat, origin_lng), (dest_lat, dest_lng), list(shortcut_qs))
@@ -213,6 +215,7 @@ def compute_orbit_route(
                 if osrm_leg:
                     leg_coords, _, d_m, dur_s = osrm_leg
                 else:
+                    is_estimate = True
                     leg_coords = [[curr_lng, curr_lat], [entry_lng, entry_lat]]
                     d_m = leg_dist
                     dur_s = leg_dist / WALKING_SPEED_MPS
@@ -278,6 +281,7 @@ def compute_orbit_route(
             if osrm_tail:
                 tail_coords, _, d_m, dur_s = osrm_tail
             else:
+                is_estimate = True
                 tail_coords = [[curr_lng, curr_lat], [dest_lng, dest_lat]]
                 d_m = tail_dist
                 dur_s = tail_dist / WALKING_SPEED_MPS
@@ -345,6 +349,7 @@ def compute_orbit_route(
         else:
             # Offline / OSRM unreachable fallback: direct pedestrian vector with nearby landmarks
             engine_source = "orbit_pedestrian_fallback"
+            is_estimate = True
             full_coords = [[origin_lng, origin_lat], [dest_lng, dest_lat]]
             d_m = haversine_meters(origin_lat, origin_lng, dest_lat, dest_lng)
             b = bearing_degrees(origin_lat, origin_lng, dest_lat, dest_lng)
@@ -389,6 +394,7 @@ def compute_orbit_route(
 
     return {
         "engine": engine_source,
+        "is_estimate": is_estimate,
         "mode": mode,
         "avoid_dark": avoid_dark,
         "distance_meters": total_distance,

@@ -1,99 +1,849 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --slide: 0.46s var(--ease-out);
+  }
+
+  button {
+    transition: scale 0.2s var(--ease-out);
+  }
+
+  button:not(:disabled):active {
+    scale: 0.96;
+  }
+
   body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    background-color: #0d1117;
+    font-family:
+      'Geist',
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      sans-serif;
+    background-color: #0d1211;
     color: #ffffff;
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
   }
 }
 
 @layer components {
+  /* Space the side panels take, and the one curve everything beside them moves on */
+  .map-layout {
+    --left-space: 340px;
+    --right-space: 392px;
+  }
+
+  .map-layout[data-left='closed'] {
+    --left-space: 20px;
+  }
+
+  .map-layout[data-right='closed'] {
+    --right-space: 20px;
+  }
+
   .glass-effect {
-    background: rgba(17, 25, 40, 0.85);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: linear-gradient(160deg, rgba(34, 41, 39, 0.72), rgba(15, 20, 19, 0.8));
+    backdrop-filter: blur(22px) saturate(1.2);
+    -webkit-backdrop-filter: blur(22px) saturate(1.2);
+    border: 1px solid rgba(255, 255, 255, 0.11);
   }
 
   .glass-card {
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
+  .glass-round {
+    background: rgba(20, 26, 24, 0.55);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
   }
 
   .glass-input {
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(255, 255, 255, 0.07);
     border: 1px solid rgba(255, 255, 255, 0.12);
     color: #ffffff;
     outline: none;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: border-color 0.2s ease;
   }
 
   .glass-input::placeholder {
-    color: rgba(255, 255, 255, 0.4);
+    color: rgba(255, 255, 255, 0.5);
   }
 
   .glass-input:focus {
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+    border-color: rgba(255, 255, 255, 0.6);
+  }
+
+  .inset-tile {
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.065);
+  }
+
+  .panel-title {
+    font-size: 18px;
+    line-height: 1.3;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+  }
+
+  .btn-solid {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    background: #ffffff;
+    color: #101514;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .btn-quiet {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.1);
+    font-size: 12px;
+  }
+
+  .btn-quiet:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  /* Right-hand panel on wide screens, bottom sheet on small ones */
+  .side-dock {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 42vh;
+    border-radius: 26px 26px 0 0;
+    overflow: hidden;
+    transition:
+      transform var(--slide),
+      visibility 0s;
+  }
+
+  [data-right='closed'] .side-dock {
+    transform: translateY(calc(100% + 12px));
+    visibility: hidden;
+    transition:
+      transform var(--slide),
+      visibility 0s 0.46s;
+  }
+
+  .left-dock {
+    transition:
+      transform var(--slide),
+      visibility 0s;
+  }
+
+  [data-left='closed'] .left-dock {
+    transform: translateX(calc(-100% - 32px));
+    visibility: hidden;
+    transition:
+      transform var(--slide),
+      visibility 0s 0.46s;
+  }
+
+  .events-dock {
+    position: absolute;
+    z-index: 10;
+    bottom: 20px;
+    left: var(--left-space);
+    right: var(--right-space);
+    transition:
+      left var(--slide),
+      right var(--slide);
+    animation: rise-in 0.4s var(--ease-out) backwards;
+  }
+
+  .map-dock {
+    position: absolute;
+    z-index: 15;
+    left: 50%;
+    bottom: calc(42vh + 14px);
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    transition:
+      left var(--slide),
+      bottom var(--slide);
+  }
+
+  [data-right='closed'] .map-dock {
+    bottom: 28px;
+  }
+
+  .map-notice {
+    position: absolute;
+    z-index: 25;
+    top: 84px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+    transition: left var(--slide);
+    animation: drop-in 0.36s var(--ease-out) backwards;
+  }
+
+  .dock-button {
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.85);
+    background: rgba(20, 26, 24, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease,
+      border-color 0.2s ease,
+      scale 0.2s var(--ease-out);
+  }
+
+  .dock-button:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  .dock-button-active {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.45);
+  }
+
+  @media (max-width: 480px) {
+    .dock-button {
+      width: 36px;
+      height: 36px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .side-dock {
+      left: auto;
+      right: 20px;
+      top: 88px;
+      bottom: 20px;
+      width: 356px;
+      height: auto;
+      border-radius: 24px;
+    }
+
+    [data-right='closed'] .side-dock {
+      transform: translateX(calc(100% + 32px));
+    }
+
+    .map-dock {
+      /* Centred between the left and right panels */
+      left: calc(50% + (var(--left-space) - var(--right-space)) / 2);
+      bottom: 42px;
+    }
+
+    [data-right='closed'] .map-dock {
+      bottom: 42px;
+    }
+
+    /* Wrap instead of sliding under the side panels */
+    .map-dock > div {
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: calc(100vw - var(--left-space) - var(--right-space) - 16px);
+    }
+
+    .map-dock-raised[data-right] .map-dock {
+      bottom: 216px;
+    }
+
+    .map-notice {
+      left: calc(50% + (var(--left-space) - var(--right-space)) / 2);
+    }
   }
 }
 
-/* Orbit MapLibre Pins & Live GPS Indicator */
-.orbit-map-pin {
+@layer utilities {
+  /* .hidden must win over .dock-button's display */
+  .dock-button.hidden {
+    display: none;
+  }
+
+  @media (min-width: 640px) {
+    .dock-button.sm\:flex {
+      display: flex;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .dock-button.lg\:flex {
+      display: flex;
+    }
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .thin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  }
+}
+
+/* Darkens the edges of the map so the panels and title stay readable over bright imagery */
+.map-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(9, 13, 12, 0.88), rgba(9, 13, 12, 0.35) 17%, transparent 32%),
+    linear-gradient(to right, rgba(9, 13, 12, 0.72), transparent 34%),
+    linear-gradient(to left, rgba(9, 13, 12, 0.6), transparent 34%),
+    linear-gradient(to top, rgba(9, 13, 12, 0.7), transparent 24%);
+}
+
+@media (max-width: 1023px) {
+  .map-vignette {
+    background: linear-gradient(to bottom, rgba(9, 13, 12, 0.85), transparent 22%);
+  }
+}
+
+/* On the light street map: no darkening, and dark text for what sits straight on the map */
+[data-map='streets'] .map-vignette {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.75), transparent 16%);
+}
+
+[data-map='streets'] .on-map {
+  color: #141816;
+}
+
+[data-map='streets'] div.on-map {
+  padding: 14px 16px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 14px rgba(20, 26, 24, 0.14);
+}
+
+[data-map='streets'] .on-map .on-map-soft {
+  color: rgba(20, 24, 22, 0.72);
+}
+
+[data-map='streets'] .on-map nav {
+  color: #ffffff;
+}
+
+[data-map='streets'] .glass-round,
+[data-map='streets'] .dock-button,
+[data-map='streets'] .on-map nav {
+  background: rgba(20, 26, 24, 0.88);
+}
+
+[data-map='streets'] .on-map nav {
+  border-radius: 9999px;
+}
+
+[data-map='streets'] .search-box[data-open='true'] .search-field {
+  background: rgba(20, 26, 24, 0.96);
+}
+
+[data-map='streets'] button.glass-round:hover,
+[data-map='streets'] .dock-button:not(.dock-button-active):hover {
+  background: rgba(58, 69, 65, 0.96);
+}
+
+[data-map='streets'] .dock-button-active {
+  color: #101514;
+  background: #ffffff;
+  border-color: rgba(20, 26, 24, 0.5);
+}
+
+[data-map='streets'] .glass-effect {
+  background: linear-gradient(160deg, rgba(30, 37, 35, 0.93), rgba(15, 20, 19, 0.95));
+}
+
+/* Side panel icon: the filled strip shows whether the panels are out */
+.panel-toggle-fill {
+  position: absolute;
+  top: 4.5px;
+  bottom: 4.5px;
+  width: 4px;
+  border-radius: 1.5px;
+  background: currentColor;
+  left: 4.5px;
+  transform-origin: left;
+  transition:
+    scale var(--slide),
+    opacity 0.2s ease;
+}
+
+.panel-toggle[aria-expanded='false'] .panel-toggle-fill {
+  scale: 0 1;
+  opacity: 0;
+}
+
+/* Weather, server and account buttons leave with the panels */
+.top-extras {
+  transition:
+    translate var(--slide),
+    opacity 0.25s ease,
+    visibility 0s;
+}
+
+.top-extras[inert] {
+  translate: 0 -72px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    translate var(--slide),
+    opacity 0.25s ease,
+    visibility 0s 0.46s;
+}
+
+.search-box {
+  position: relative;
+}
+
+.search-field {
+  width: 46px;
+  height: 46px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  transition: width var(--slide);
+}
+
+.search-box[data-open='true'] .search-field {
+  width: 340px;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.search-results {
+  position: absolute;
+  top: 54px;
+  left: 0;
+  width: 340px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 20px;
+  transform-origin: top left;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+/* On phones the open field covers the whole top bar */
+@media (max-width: 767px) {
+  .search-box[data-open='true'] {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    z-index: 2;
+  }
+
+  .search-box[data-open='true'] .search-field,
+  .search-results {
+    width: 100%;
+  }
+}
+
+/* Choices with one highlight that glides to the picked one */
+.pill-tabs {
+  position: relative;
+  display: flex;
+  padding: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.07);
+  flex-shrink: 0;
+}
+
+.pill-tabs > button {
+  position: relative;
+  flex: 1 1 auto;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.75);
+  transition:
+    color 0.3s ease,
+    scale 0.2s var(--ease-out);
+}
+
+.pill-tabs > button:hover {
+  color: #ffffff;
+}
+
+.pill-tabs-highlight {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 9999px;
+  background: #ffffff;
+  transition:
+    translate var(--slide),
+    width var(--slide);
+}
+
+.pill-tabs-light > button[aria-pressed='true'] {
+  color: #101514;
+}
+
+.pill-tabs-bar {
+  padding: 0;
+  background: none;
+}
+
+.pill-tabs-bar > button {
+  height: 44px;
+  padding: 0 24px;
+  font-size: 14px;
+}
+
+.pill-tabs-bar > button[aria-pressed='true'] {
+  color: #ffffff;
+}
+
+.pill-tabs-bar .pill-tabs-highlight {
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(16px);
+}
+
+@media (max-width: 767px) {
+  .pill-tabs-bar > button {
+    padding: 0 14px;
+    font-size: 13px;
+  }
+}
+
+/* Orbit's dropdown */
+.select-button {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.select-button:hover,
+.select-button[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.select-chevron {
+  transition: rotate 0.25s var(--ease-out);
+}
+
+.select-button[aria-expanded='true'] .select-chevron {
+  rotate: 180deg;
+}
+
+.select-menu {
+  position: fixed;
+  z-index: 60;
+  padding: 6px;
+  border-radius: 18px;
+  overflow-y: auto;
+  color: #ffffff;
+  background: rgba(22, 28, 26, 0.97);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.select-menu > li {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.select-menu > li[data-active='true'] {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.icon-button {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.icon-button:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Arrivals. Each one answers something the person did, apart from the first page load. */
+@keyframes slide-from-left {
+  from {
+    translate: -36px 0;
+    opacity: 0;
+  }
+}
+
+@keyframes slide-from-right {
+  from {
+    translate: 48px 0;
+    opacity: 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    translate: 0 16px;
+    opacity: 0;
+  }
+}
+
+@keyframes drop-in {
+  from {
+    translate: 0 -12px;
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes grow-in {
+  from {
+    scale: 0.9;
+    opacity: 0;
+  }
+}
+
+@keyframes pin-in {
+  from {
+    scale: 0;
+  }
+  60% {
+    scale: 1.12;
+  }
+}
+
+.left-dock > * {
+  animation: slide-from-left 0.6s var(--ease-out) backwards;
+}
+
+.left-dock > :nth-child(2) {
+  animation-delay: 0.07s;
+}
+
+.left-dock > :nth-child(3) {
+  animation-delay: 0.14s;
+}
+
+aside.side-dock {
+  animation: slide-from-right 0.6s var(--ease-out) backwards;
+}
+
+.dock-enter {
+  animation: slide-from-right 0.4s var(--ease-out) backwards;
+}
+
+.panel-swap {
+  animation: fade-in 0.28s ease backwards;
+}
+
+.row-in {
+  animation: rise-in 0.4s var(--ease-out) backwards;
+}
+
+.menu-in {
+  transform-origin: bottom center;
+  animation: grow-in 0.22s var(--ease-out) backwards;
+}
+
+.place-card {
+  transform-origin: bottom center;
+  animation: grow-in 0.32s var(--ease-out) backwards;
+}
+
+.modal-in {
+  animation: fade-in 0.2s ease backwards;
+}
+
+.modal-in > * {
+  animation: rise-in 0.36s var(--ease-out) backwards;
+}
+
+.skeleton {
+  background: rgba(255, 255, 255, 0.07);
+  animation: skeleton 1.3s ease-in-out infinite alternate;
+}
+
+@keyframes skeleton {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}
+
+/* Place markers */
+.orbit-pin {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   cursor: pointer;
-  background: transparent;
-  border: 0;
-  padding: 0;
 }
 
-.orbit-pin-dot {
-  width: 14px;
-  height: 14px;
+.orbit-pin:hover,
+.orbit-pin-selected {
+  z-index: 3;
+}
+
+.orbit-pin-icon {
+  position: relative;
+  width: 34px;
+  height: 34px;
   border-radius: 9999px;
-  border: 2.5px solid #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pin);
+  background: rgba(22, 29, 27, 0.8);
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    scale 0.3s var(--ease-out);
+  animation: pin-in 0.5s var(--ease-out) backwards;
 }
 
-.orbit-map-pin:hover .orbit-pin-dot {
-  transform: scale(1.25);
+.orbit-pin-icon svg {
+  width: 17px;
+  height: 17px;
 }
 
-.orbit-pin-label {
-  padding: 2px 7px;
-  border-radius: 8px;
+.orbit-pin:hover .orbit-pin-icon {
+  background: rgba(60, 72, 68, 0.95);
+}
+
+.orbit-pin-selected .orbit-pin-icon {
+  color: #101514;
+  background: var(--pin);
+  border-color: #ffffff;
+  scale: 1.22;
+}
+
+.orbit-pin-saved {
+  z-index: 2;
+}
+
+.orbit-pin-saved .orbit-pin-icon {
+  color: #101514;
+  background: #d6f26b;
+  border-color: #ffffff;
+}
+
+.orbit-pin-badge {
+  position: absolute;
+  top: -7px;
+  right: -8px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: #ffffff;
+  color: #101514;
+  font-size: 10px;
+  line-height: 17px;
+  text-align: center;
+}
+
+.orbit-pin-label,
+.orbit-friend-tag {
+  max-width: 150px;
+  padding: 2px 8px;
+  border-radius: 9999px;
   font-size: 11px;
-  font-weight: 600;
   color: #ffffff;
-  background: rgba(15, 23, 42, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(12, 17, 16, 0.82);
   white-space: nowrap;
-  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
-.orbit-pin-label-active {
-  background: #2563eb;
-  border-color: rgba(255, 255, 255, 0.4);
+/* Names that would sit on top of each other wait until the marker is looked at */
+.orbit-pin-crowded .orbit-pin-label {
+  visibility: hidden;
 }
 
+.orbit-pin-crowded:hover .orbit-pin-label,
+.orbit-pin-crowded:focus-visible .orbit-pin-label,
+.orbit-pin-crowded.orbit-pin-selected .orbit-pin-label {
+  visibility: visible;
+}
+
+.orbit-search-pin {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #d6f26b;
+  border: 4px solid #101514;
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+/* The user's position */
 .orbit-gps-dot {
-  position: relative;
-  width: 22px;
-  height: 22px;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -101,20 +851,56 @@
 
 .orbit-gps-core {
   position: relative;
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   border-radius: 9999px;
-  background: #3b82f6;
-  border: 2.5px solid #ffffff;
-  box-shadow: 0 0 10px rgba(59, 130, 246, 0.75);
+  background: #3f97ff;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
 }
 
 .orbit-gps-pulse {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background: rgba(59, 130, 246, 0.4);
+  background: rgba(63, 151, 255, 0.5);
   animation: orbit-gps-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* The device is only guessing: a hollow ring instead of a confident dot */
+.orbit-gps-guess .orbit-gps-core {
+  background: rgba(255, 255, 255, 0.35);
+  border: 3px dashed #3f97ff;
+  box-shadow: none;
+}
+
+.orbit-gps-guess .orbit-gps-pulse {
+  display: none;
+}
+
+.orbit-gps-note {
+  position: absolute;
+  top: 26px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: #ffffff;
+  background: rgba(12, 17, 16, 0.82);
+}
+
+.orbit-gps-note:empty {
+  display: none;
+}
+
+/* Not live: no pulse, and grey once the signal is gone */
+.orbit-gps-lost .orbit-gps-pulse,
+.orbit-gps-manual .orbit-gps-pulse {
+  display: none;
+}
+
+.orbit-gps-lost .orbit-gps-core {
+  background: #8b9591;
 }
 
 @keyframes orbit-gps-ping {
@@ -129,78 +915,85 @@
   }
 }
 
-/* Dark Glass Styling for MapLibre Controls */
-.maplibregl-ctrl-group {
-  background: rgba(17, 25, 40, 0.88) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  backdrop-filter: blur(12px);
-  border-radius: 12px !important;
-  overflow: hidden;
+@media (prefers-reduced-motion: reduce) {
+  .orbit-gps-pulse {
+    animation: none;
+    opacity: 0.4;
+  }
 }
 
-.maplibregl-ctrl-group button + button {
-  border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
-}
-
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
-  filter: invert(1);
-}
-
-/* Live Friend & Event Venue Markers */
+/* Friends and events */
 .orbit-friend-pin {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
   cursor: pointer;
-  background: transparent;
-  border: 0;
-  padding: 0;
 }
 
 .orbit-friend-avatar {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #10b981, #059669);
-  border: 2.5px solid #ffffff;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 800;
+  background: #d6f26b;
+  border: 2px solid #ffffff;
+  color: #101514;
+  font-size: 14px;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.3), 0 4px 12px rgba(0, 0, 0, 0.45);
-}
-
-.orbit-friend-tag {
-  padding: 2px 8px;
-  border-radius: 9999px;
-  font-size: 10px;
-  font-weight: 700;
-  color: #d1fae5;
-  background: rgba(6, 78, 59, 0.92);
-  border: 1px solid rgba(52, 211, 153, 0.45);
-  white-space: nowrap;
-  max-width: 190px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.orbit-event-pin {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  box-shadow: 0 0 0 6px rgba(214, 242, 107, 0.25);
 }
 
 .orbit-event-badge {
-  padding: 4px 10px;
+  padding: 5px 12px;
   border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #ffffff;
-  background: linear-gradient(135deg, #7c3aed, #db2777);
-  border: 2px solid rgba(255, 255, 255, 0.75);
-  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.55);
+  font-size: 12px;
+  font-weight: 500;
+  color: #101514;
+  background: #d6f26b;
   white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+/* MapLibre's own chrome */
+.orbit-popup {
+  z-index: 6;
+  font: inherit;
+}
+
+.orbit-popup .maplibregl-popup-content {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.orbit-popup .maplibregl-popup-tip {
+  display: none;
+}
+
+.maplibregl-ctrl-attrib {
+  z-index: 6;
+  font-size: 10px;
+}
+
+/* Keep the map credits visible beside the panels */
+.maplibregl-map .maplibregl-ctrl-bottom-left {
+  bottom: 42vh;
+}
+
+[data-right='closed'] .maplibregl-map .maplibregl-ctrl-bottom-left {
+  bottom: 72px;
+}
+
+@media (min-width: 1024px) {
+  .map-layout .maplibregl-map .maplibregl-ctrl-bottom-left {
+    left: calc(var(--left-space) - 8px);
+    bottom: 0;
+  }
+
+  .map-layout.map-dock-raised .maplibregl-map .maplibregl-ctrl-bottom-left {
+    bottom: 176px;
+  }
 }

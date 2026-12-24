@@ -1,14 +1,17 @@
 from datetime import timedelta
+from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.management import call_command
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from auth_api.models import AuthToken
 
+from .geo import haversine_meters
 from .models import Campus, CommunityShortcut, Location
 
 User = get_user_model()
@@ -94,6 +97,20 @@ class BackendAuthAndApiTests(TestCase):
             format="json",
         )
         self.assertEqual(reset_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_dev_login_only_works_in_local_debug(self):
+        url = "/api/auth/dev-login/"
+        with override_settings(DEBUG=True, ALLOW_DEV_LOGIN=False):
+            self.assertEqual(self.client.post(url).status_code, 404)
+        with override_settings(DEBUG=False, ALLOW_DEV_LOGIN=True):
+            self.assertEqual(self.client.post(url).status_code, 404)
+        with override_settings(DEBUG=True, ALLOW_DEV_LOGIN=True):
+            self.assertEqual(self.client.post(url, REMOTE_ADDR="10.0.0.5").status_code, 404)
+            self.assertEqual(self.client.post(url).status_code, 200)
+            token = self.client.post(url).json()["token"]
+        res = self.client.get("/api/user/me/", HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["user"]["username"], "orbit_local_dev")
 
     def test_google_login_verify_me_profile_update_and_signout(self):
         token_a = self._google_login_and_get_token("ada@gmail.com", "Ada")
@@ -384,3 +401,52 @@ class BackendAuthAndApiTests(TestCase):
         edited = self.client.patch(f"/api/reviews/{review.data['id']}/", {"rating": 5}, format="json")
         self.assertEqual(edited.status_code, status.HTTP_200_OK)
         self.assertEqual(edited.data["location"], self.location.id)
+
+    def test_saved_places_are_private_to_their_owner(self):
+        place = {"name": "My lodge", "latitude": 6.5162, "longitude": 3.398}
+        self.assertIn(self.client.post("/api/saved-places/", place, format="json").status_code, (401, 403))
+
+        owner = self._google_login_and_get_token("owner@gmail.com", "Owner")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {owner}")
+        saved = self.client.post("/api/saved-places/", place, format="json")
+        self.assertEqual(saved.status_code, status.HTTP_201_CREATED)
+        url = f"/api/saved-places/{saved.data['id']}/"
+        self.assertEqual(self.client.patch(url, {"name": "Lodge"}, format="json").data["name"], "Lodge")
+
+        other = self._google_login_and_get_token("other@gmail.com", "Other")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {other}")
+        self.assertEqual(self.client.get("/api/saved-places/").data, [])
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_seed_corrects_old_guesses_but_not_community_edits(self):
+        call_command("seed_unilag", verbosity=0, stdout=StringIO())
+        campus = Campus.objects.get(slug="unilag-akoka")
+        jaja = Location.objects.get(campus=campus, name="Jaja Hall")
+        Location.objects.filter(pk=jaja.pk).update(latitude=6.5184, longitude=3.3937, confirmation_count=2)
+        Location.objects.filter(campus=campus, name="Moremi Hall").update(latitude=6.5, longitude=3.4)
+        Location.objects.create(
+            campus=campus, name="Yem Yem Supermarket", latitude=6.5153, longitude=3.3916, type="eatery"
+        )
+
+        call_command("seed_unilag", verbosity=0, stdout=StringIO())
+        jaja.refresh_from_db()
+        mariere = Location.objects.get(campus=campus, name="Mariere Hall")
+        self.assertEqual(jaja.confirmation_count, 2)
+        gap = haversine_meters(jaja.latitude, jaja.longitude, mariere.latitude, mariere.longitude)
+        self.assertLess(gap, 250)
+        self.assertEqual(Location.objects.get(campus=campus, name="Moremi Hall").latitude, 6.5)
+        self.assertFalse(Location.objects.filter(campus=campus, name="Yem Yem Supermarket").exists())
+
+    def test_route_says_when_it_is_only_a_straight_line(self):
+        token = self._google_login_and_get_token("walker@gmail.com", "Walker")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        trip = {"origin": {"lat": 6.5175, "lng": 3.3968}, "destination": {"lat": 6.5162, "lng": 3.398}}
+
+        with patch("api.routing._fetch_osrm_segment", return_value=None):
+            guess = self.client.post("/api/routes/", trip, format="json")
+        self.assertTrue(guess.data["is_estimate"])
+
+        path = [[3.3968, 6.5175], [3.397, 6.5165], [3.398, 6.5162]]
+        with patch("api.routing._fetch_osrm_segment", return_value=(path, [], 200.0, 150.0)):
+            real = self.client.post("/api/routes/", trip, format="json")
+        self.assertFalse(real.data["is_estimate"])

@@ -37,6 +37,7 @@ from .models import (
     LocationConfirmation,
     LocationEditSuggestion,
     PrivateZone,
+    SavedPlace,
     Review,
     User,
 )
@@ -53,6 +54,7 @@ from .serializers import (
     LocationEditSuggestionSerializer,
     LocationSerializer,
     PrivateZoneSerializer,
+    SavedPlaceSerializer,
     PublicUserSerializer,
     ReviewSerializer,
 )
@@ -356,6 +358,17 @@ class PrivateZoneViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return PrivateZone.objects.filter(user=self.request.user).order_by("-created_at")
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class SavedPlaceViewSet(viewsets.ModelViewSet):
+    serializer_class = SavedPlaceSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return SavedPlace.objects.filter(user=self.request.user).order_by("-created_at")
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)

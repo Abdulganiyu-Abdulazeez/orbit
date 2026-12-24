@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { OrbitLogo } from '../components/OrbitLogo';
+import { GUEST_MODE } from '../services/api';
 
 export const Landing: React.FC = () => {
   const navigate = useNavigate();
@@ -37,7 +38,7 @@ export const Landing: React.FC = () => {
             onClick={() => navigate('/login')}
             className="glass-card px-4 py-2 md:px-6 md:py-2.5 rounded-xl text-sm md:text-base font-semibold hover:bg-white/10 transition-all"
           >
-            Continue with Google
+            {GUEST_MODE ? 'Open the map' : 'Continue with Google'}
           </button>
         </div>
       </header>
@@ -63,7 +64,7 @@ export const Landing: React.FC = () => {
               onClick={() => navigate('/login')}
               className="w-full sm:w-auto px-7 md:px-9 py-3.5 md:py-4 bg-blue-500 hover:bg-blue-600 rounded-2xl font-bold shadow-lg shadow-blue-500/30 transition-all duration-200 hover:scale-105 text-sm md:text-base"
             >
-              Continue with Google
+              {GUEST_MODE ? 'Open the map' : 'Continue with Google'}
             </button>
           </div>
         </div>

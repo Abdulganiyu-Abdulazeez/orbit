@@ -15,10 +15,10 @@ export const DwellPromptCard: React.FC<DwellPromptCardProps> = ({
   onDismiss,
 }) => {
   return (
-    <div className="fixed bottom-4 right-4 z-40 w-[calc(100vw-2rem)] max-w-sm glass-effect rounded-2xl p-4 border-blue-400/35 shadow-2xl space-y-3">
+    <div className="fixed bottom-4 right-4 z-40 w-[calc(100vw-2rem)] max-w-sm glass-effect rounded-2xl p-4 border-accent/35 shadow-2xl space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-blue-300">
+          <p className="text-[11.5px] font-medium text-accent">
             Auto-Map Detected an Unmapped Spot
           </p>
           <p className="text-xs text-white/80 mt-1 leading-relaxed">
@@ -39,7 +39,7 @@ export const DwellPromptCard: React.FC<DwellPromptCardProps> = ({
         <button
           type="button"
           onClick={onNameSpot}
-          className="flex-1 py-2 rounded-xl bg-blue-500 hover:bg-blue-600 text-xs font-bold transition-colors"
+          className="flex-1 py-2 rounded-xl bg-white text-black hover:bg-white/85 text-xs font-medium transition-colors"
         >
           Name This Spot
         </button>

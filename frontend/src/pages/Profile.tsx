@@ -16,6 +16,7 @@ import {
   type UserProfile,
   type YearOfStudy,
 } from '../services/api';
+import { Select } from '../components/Select';
 
 const YEAR_OPTIONS: Array<{ value: YearOfStudy; label: string }> = [
   { value: '', label: 'Select level / status' },
@@ -332,18 +333,13 @@ export const Profile: React.FC = () => {
                     >
                       Level / Year
                     </label>
-                    <select
+                    <Select
                       id="profile-year"
                       value={yearOfStudy}
-                      onChange={(e) => setYearOfStudy(e.target.value as YearOfStudy)}
-                      className="w-full h-11 glass-input rounded-xl px-3.5 text-sm bg-[#111928]"
-                    >
-                      {YEAR_OPTIONS.map((opt) => (
-                        <option key={opt.value || 'none'} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setYearOfStudy}
+                      options={YEAR_OPTIONS}
+                      className="w-full !h-11 !rounded-xl"
+                    />
                   </div>
                 </div>
 

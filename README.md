@@ -2,6 +2,8 @@
 
 Orbit is a hyper-local, community-driven mapping and live social navigation platform built on **OpenStreetMap** and **MapLibre GL JS**. Designed first for dense local communities like the **University of Lagos (UNILAG)**, Orbit bridges the last-mile gap where mainstream maps miss local names, footpaths, shortcuts, and real-time friend location sharing at venues and events.
 
+**Live site:** https://orbitlocalmap.vercel.app
+
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, MapLibre GL JS (OpenStreetMap vector tiles)
@@ -26,7 +28,7 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed_unilag          # Seeds UNILAG Akoka zone, 25 landmarks/aliases, 5 shortcuts (unverified)
+python manage.py seed_unilag          # Adds 45 UNILAG places at their OpenStreetMap positions (unverified)
 # After checking the coordinates on campus: python manage.py seed_unilag --mark-verified
 # Optional: python manage.py seed_unilag --fetch-osm
 python manage.py runserver            # Daphne ASGI server automatically powers REST + ws://.../ws/live/
@@ -34,6 +36,9 @@ python manage.py runserver            # Daphne ASGI server automatically powers 
 The API will be available at `http://localhost:8000/api/` and WebSockets at `ws://localhost:8000/ws/live/`.
 
 ### 3. Frontend (React + Vite + MapLibre)
+
+A production build without `VITE_API_URL` runs in guest mode: map, search, live tracking, directions and on-device saved places, with no accounts or server.
+
 ```bash
 cd frontend
 npm install

@@ -206,3 +206,8 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 node_modules/
+
+# Local push helper
+orbit-update.bundle
+push_orbit.bat
+.push/
