@@ -12,6 +12,7 @@ import {
   type LocationEditSuggestion,
   type Review,
 } from '../services/api';
+import { Select } from './Select';
 
 interface PlaceDetailsProps {
   place: Location;
@@ -352,18 +353,13 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
             <label htmlFor="review-rating" className="text-xs text-white/60">
               Rating
             </label>
-            <select
+            <Select
               id="review-rating"
               value={rating}
-              onChange={(e) => setRating(Number(e.target.value))}
-              className="glass-input rounded-lg px-2.5 py-1 text-xs bg-[#111928]"
-            >
-              {[5, 4, 3, 2, 1].map((score) => (
-                <option key={score} value={score}>
-                  {score} / 5
-                </option>
-              ))}
-            </select>
+              onChange={setRating}
+              options={[5, 4, 3, 2, 1].map((score) => ({ value: score, label: `${score} out of 5` }))}
+              className="w-[130px]"
+            />
           </div>
           <textarea
             value={comment}
