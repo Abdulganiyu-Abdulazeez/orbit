@@ -96,6 +96,42 @@ def sign_in(request):
 
 
 @api_view(["POST"])
+@permission_classes([AllowAny])
+def dev_login(request):
+    """Issue a token for a local test user. Requires DEBUG, ALLOW_DEV_LOGIN and a loopback client."""
+    if not (
+        settings.DEBUG
+        and settings.ALLOW_DEV_LOGIN
+        and request.META.get("REMOTE_ADDR") in {"127.0.0.1", "::1"}
+    ):
+        return Response({"error": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    user = User.objects.filter(google_id="local-dev").first()
+    if user is None:
+        user = User(
+            username="orbit_local_dev",
+            email="local-dev@example.com",
+            first_name="Local",
+            last_name="Developer",
+            google_id="local-dev",
+        )
+        user.set_unusable_password()
+        user.save()
+
+    auth_token = AuthToken.issue_for_user(user)
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    return Response(
+        {
+            "message": "Login successful",
+            "token": auth_token.token,
+            "user": UserProfileSerializer(profile).data,
+            "expires_at": auth_token.expires_at.isoformat(),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def sign_out(request):
     """Deactivate the authenticated user's Bearer token."""
