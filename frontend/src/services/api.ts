@@ -209,8 +209,11 @@ export interface RouteStep {
 
 export interface OrbitRouteResponse {
   engine: string;
-  mode: 'shortcut' | 'paved';
-  avoid_dark: boolean;
+  mode: 'shortcut' | 'paved' | 'drive';
+  /** Part of the line is straight because no real path was found. Never show it as a route. */
+  is_estimate: boolean;
+  /** Seconds lost to traffic. Only on driving routes from a live-traffic provider. */
+  traffic_delay_seconds?: number;
   distance_meters: number;
   duration_seconds: number;
   geometry: {
@@ -629,7 +632,6 @@ export const computeRoute = async (payload: {
   origin: { lat: number; lng: number };
   destination: { lat: number; lng: number };
   mode?: 'shortcut' | 'paved';
-  avoid_dark?: boolean;
   destination_name?: string;
 }): Promise<OrbitRouteResponse> => {
   const res = await api.post<OrbitRouteResponse>('routes/', payload);
