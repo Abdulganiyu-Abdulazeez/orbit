@@ -237,3 +237,44 @@ export function computeDriveRoute(from: LatLng, to: LatLng): Promise<OrbitRouteR
 
 /** Walking without the Orbit server: real paths, but no community shortcuts. */
 export const computeWalkRoute = (from: LatLng, to: LatLng) => osrmRoute('foot', from, to);
+
+// --- Place search beyond Orbit's own data ------------------------------------
+
+export interface MapSearchResult extends LatLng {
+  id: string;
+  name: string;
+  detail: string;
+}
+
+export async function searchMap(
+  query: string,
+  near: LatLng,
+  signal?: AbortSignal,
+): Promise<MapSearchResult[]> {
+  const data = await getJson<{
+    features: Array<{
+      geometry: { coordinates: [number, number] };
+      properties: Record<string, string | number | undefined>;
+    }>;
+  }>(
+    `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&lat=${near.lat}&lon=${near.lng}&limit=6&lang=en`,
+    signal,
+  );
+  return data.features
+    .filter((f) => f.properties.name || f.properties.street)
+    .map((f) => {
+      const p = f.properties;
+      const name = String(p.name || p.street);
+      const detail = [p.street, p.district, p.city, p.state, p.country]
+        .filter((part): part is string => Boolean(part) && part !== name)
+        .slice(0, 3)
+        .join(', ');
+      return {
+        id: `${p.osm_type}-${p.osm_id}`,
+        name,
+        detail,
+        lng: f.geometry.coordinates[0],
+        lat: f.geometry.coordinates[1],
+      };
+    });
+}
