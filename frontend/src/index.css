@@ -328,3 +328,56 @@
     background: linear-gradient(to bottom, rgba(9, 13, 12, 0.85), transparent 22%);
   }
 }
+
+/* On the light street map: no darkening, and dark text for what sits straight on the map */
+[data-map='streets'] .map-vignette {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.75), transparent 16%);
+}
+
+[data-map='streets'] .on-map {
+  color: #141816;
+}
+
+[data-map='streets'] div.on-map {
+  padding: 14px 16px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 14px rgba(20, 26, 24, 0.14);
+}
+
+[data-map='streets'] .on-map .on-map-soft {
+  color: rgba(20, 24, 22, 0.72);
+}
+
+[data-map='streets'] .on-map nav {
+  color: #ffffff;
+}
+
+[data-map='streets'] .glass-round,
+[data-map='streets'] .dock-button,
+[data-map='streets'] .on-map nav {
+  background: rgba(20, 26, 24, 0.88);
+}
+
+[data-map='streets'] .on-map nav {
+  border-radius: 9999px;
+}
+
+[data-map='streets'] .search-box[data-open='true'] .search-field {
+  background: rgba(20, 26, 24, 0.96);
+}
+
+[data-map='streets'] button.glass-round:hover,
+[data-map='streets'] .dock-button:not(.dock-button-active):hover {
+  background: rgba(58, 69, 65, 0.96);
+}
+
+[data-map='streets'] .dock-button-active {
+  color: #101514;
+  background: #ffffff;
+  border-color: rgba(20, 26, 24, 0.5);
+}
+
+[data-map='streets'] .glass-effect {
+  background: linear-gradient(160deg, rgba(30, 37, 35, 0.93), rgba(15, 20, 19, 0.95));
+}
