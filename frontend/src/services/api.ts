@@ -5,6 +5,19 @@ export const TOKEN_STORAGE_KEY = 'authToken';
 const rawApiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/';
 const API_URL = rawApiUrl.endsWith('/') ? rawApiUrl : `${rawApiUrl}/`;
 
+/**
+ * TEMPORARY: skip login while the UI is being designed. Only active on the Vite dev server,
+ * and turns itself off once VITE_GOOGLE_CLIENT_ID is set. The API still enforces auth.
+ */
+export const AUTH_BYPASS =
+  import.meta.env.DEV && !(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+
+/**
+ * A build without VITE_API_URL has no Orbit server behind it. The map, search, tracking and
+ * directions still work; accounts, friends, events and community places are left out.
+ */
+export const GUEST_MODE = import.meta.env.PROD && !(import.meta.env.VITE_API_URL || '').trim();
+
 export type LocationType =
   | 'lecture_hall'
   | 'hostel'
@@ -361,6 +374,28 @@ export const signOut = async (): Promise<void> => {
 export const verifyToken = async (token: string): Promise<VerifyTokenResponse> => {
   const res = await api.post<VerifyTokenResponse>('auth/verify-token/', { token });
   return res.data;
+};
+
+export const checkBackend = async (): Promise<boolean> => {
+  try {
+    await api.get('health/', { timeout: 4000 });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+let devSession: Promise<void> | null = null;
+
+/** AUTH_BYPASS only: sign in as the backend's local test user (needs ALLOW_DEV_LOGIN=True). */
+export const startDevSession = (): Promise<void> => {
+  devSession ??= api
+    .post<AuthResponse>('auth/dev-login/')
+    .then((res) => setStoredToken(res.data.token))
+    .finally(() => {
+      devSession = null;
+    });
+  return devSession;
 };
 
 export const googleAuth = async (accessToken: string): Promise<AuthResponse> => {
