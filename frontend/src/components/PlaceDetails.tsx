@@ -184,20 +184,20 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
   const pendingSuggestions = suggestions.filter((s) => s.status === 'pending');
 
   return (
-    <div className="fixed bottom-0 left-0 w-full md:absolute md:top-6 md:left-[22.5rem] md:w-96 md:bottom-auto h-[68vh] md:max-h-[calc(100vh-48px)] glass-effect rounded-t-[32px] md:rounded-2xl overflow-hidden flex flex-col z-[35] shadow-2xl">
+    <div className="side-dock dock-enter !z-[21] glass-effect !bg-[#141a18] !bg-none flex flex-col">
       <div className="p-5 border-b border-white/10 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold truncate">{place.name}</h2>
+              <h2 className="text-lg font-medium truncate">{place.name}</h2>
               {place.is_verified && (
-                <span className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold shrink-0">
+                <span className="text-[11.5px] px-2 py-0.5 rounded bg-accent/20 text-accent font-semibold shrink-0">
                   Verified
                 </span>
               )}
             </div>
             {place.official_name && place.official_name !== place.name && (
-              <p className="text-[11px] text-white/55 truncate mt-0.5">
+              <p className="text-[11.5px] text-white/55 truncate mt-0.5">
                 Official: {place.official_name}
               </p>
             )}
@@ -206,7 +206,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
               {place.visit_count} visits
             </p>
             {place.aliases.length > 0 && (
-              <p className="text-[11px] text-blue-200/80 mt-1">
+              <p className="text-[11.5px] text-accent mt-1">
                 Also called: {place.aliases.join(', ')}
               </p>
             )}
@@ -216,7 +216,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
             <div className="flex items-center gap-2 mt-2">
               {computedAverage !== null ? (
                 <>
-                  <span className="text-xs font-bold text-yellow-400">
+                  <span className="text-xs font-medium text-yellow-400">
                     ★ {computedAverage.toFixed(1)}
                   </span>
                   <span className="text-xs text-white/50">
@@ -244,7 +244,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
           <button
             type="button"
             onClick={() => onStartNavigation(place)}
-            className="py-2.5 bg-blue-500 hover:bg-blue-600 rounded-xl text-xs font-bold shadow-lg shadow-blue-500/25 transition-colors"
+            className="py-2.5 bg-white text-black hover:bg-white/85 rounded-xl text-xs font-medium transition-colors"
           >
             Navigate Here
           </button>
@@ -254,7 +254,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
             onClick={() => void handleConfirmAccurate()}
             className={`py-2.5 rounded-xl text-xs font-semibold transition-colors ${
               place.user_confirmed
-                ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
+                ? 'bg-accent/20 text-accent border border-accent/30'
                 : 'glass-card hover:bg-white/10 text-white/90'
             }`}
           >
@@ -269,7 +269,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
           <button
             type="button"
             onClick={() => setShowSuggestForm((v) => !v)}
-            className="w-full py-2 glass-card hover:bg-white/10 rounded-xl text-xs font-semibold text-blue-200"
+            className="w-full py-2 glass-card hover:bg-white/10 rounded-xl text-xs font-semibold text-accent"
           >
             {showSuggestForm ? 'Cancel Suggestion' : '+ Suggest Better Local Name or Alias'}
           </button>
@@ -300,7 +300,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
               <button
                 type="submit"
                 disabled={submittingSuggestion}
-                className="w-full py-2 bg-blue-500 hover:bg-blue-600 rounded-lg text-xs font-bold"
+                className="w-full py-2 bg-white text-black hover:bg-white/85 rounded-lg text-xs font-medium"
               >
                 {submittingSuggestion ? 'Submitting...' : 'Submit Suggestion'}
               </button>
@@ -309,7 +309,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
 
           {pendingSuggestions.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-white/60">
+              <p className="text-[11.5px] font-medium text-white/60">
                 Community Name Suggestions
               </p>
               {pendingSuggestions.map((sug) => (
@@ -318,21 +318,21 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
                   className="glass-card rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
-                    {sug.suggested_name && <p className="font-bold truncate">Name: {sug.suggested_name}</p>}
+                    {sug.suggested_name && <p className="font-medium truncate">Name: {sug.suggested_name}</p>}
                     {sug.suggested_aliases.length > 0 && (
-                      <p className="text-blue-200 truncate">
+                      <p className="text-accent truncate">
                         Aliases: {sug.suggested_aliases.join(', ')}
                       </p>
                     )}
-                    <p className="text-[10px] text-white/45">by {sug.suggested_by_name}</p>
+                    <p className="text-[11.5px] text-white/45">by {sug.suggested_by_name}</p>
                   </div>
                   <button
                     type="button"
                     disabled={sug.user_upvoted}
                     onClick={() => void handleUpvoteSuggestion(sug.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                    className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium shrink-0 ${
                       sug.user_upvoted
-                        ? 'bg-blue-500/25 text-blue-200'
+                        ? 'bg-accent/25 text-accent'
                         : 'bg-white/10 hover:bg-white/20'
                     }`}
                   >
@@ -346,7 +346,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
 
         {/* Add Review */}
         <form onSubmit={handleSubmitReview} className="glass-card rounded-xl p-4 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-white/70">
+          <h3 className="text-xs font-medium text-white/70">
             Add a Local Tip / Review
           </h3>
           <div className="flex items-center gap-2">
@@ -372,7 +372,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2.5 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded-xl text-xs font-bold transition-colors"
+            className="w-full py-2.5 bg-white text-black hover:bg-white/85 disabled:opacity-50 rounded-xl text-xs font-medium transition-colors"
           >
             {submitting ? 'Submitting...' : 'Submit Review'}
           </button>
@@ -380,7 +380,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
 
         {/* Reviews list */}
         <div className="space-y-2.5">
-          <h3 className="text-sm font-bold">Community Reviews</h3>
+          <h3 className="text-sm font-medium">Community Reviews</h3>
           {loadingReviews ? (
             <p className="text-xs text-white/50">Loading reviews...</p>
           ) : reviewsError ? (
@@ -390,7 +390,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
               {reviews.map((review) => (
                 <div key={review.id} className="glass-card rounded-xl p-3 space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-blue-300 truncate">
+                    <span className="text-xs font-medium text-accent truncate">
                       {review.user_name}
                     </span>
                     <span className="text-xs font-semibold text-yellow-400 shrink-0">
@@ -398,7 +398,7 @@ export const PlaceDetails: React.FC<PlaceDetailsProps> = ({
                     </span>
                   </div>
                   <p className="text-xs text-white/80 leading-relaxed">{review.comment}</p>
-                  <p className="text-[10px] text-white/40">
+                  <p className="text-[11.5px] text-white/40">
                     {new Date(review.created_at).toLocaleDateString()}
                   </p>
                 </div>
