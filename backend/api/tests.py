@@ -95,6 +95,20 @@ class BackendAuthAndApiTests(TestCase):
         )
         self.assertEqual(reset_resp.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_dev_login_only_works_in_local_debug(self):
+        url = "/api/auth/dev-login/"
+        with override_settings(DEBUG=True, ALLOW_DEV_LOGIN=False):
+            self.assertEqual(self.client.post(url).status_code, 404)
+        with override_settings(DEBUG=False, ALLOW_DEV_LOGIN=True):
+            self.assertEqual(self.client.post(url).status_code, 404)
+        with override_settings(DEBUG=True, ALLOW_DEV_LOGIN=True):
+            self.assertEqual(self.client.post(url, REMOTE_ADDR="10.0.0.5").status_code, 404)
+            self.assertEqual(self.client.post(url).status_code, 200)
+            token = self.client.post(url).json()["token"]
+        res = self.client.get("/api/user/me/", HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["user"]["username"], "orbit_local_dev")
+
     def test_google_login_verify_me_profile_update_and_signout(self):
         token_a = self._google_login_and_get_token("ada@gmail.com", "Ada")
         token_b = self._google_login_and_get_token("grace@gmail.com", "Grace")
