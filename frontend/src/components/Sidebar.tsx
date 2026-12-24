@@ -1,35 +1,57 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
-import { OrbitLogo } from './OrbitLogo';
-import { SocialPanel } from './SocialPanel';
-import {
-  signOut,
-  type Campus,
-  type EventRoom,
-  type LiveShareSession,
-  type Location,
-  type LocationType,
+import React, { useState } from 'react';
+import { SocialPanel, type PickedSpot } from './SocialPanel';
+import type { LiveUserCoords } from '../hooks/useAutoMapper';
+import type {
+  EventRoom,
+  LiveShareSession,
+  Location,
+  LocationType,
+  SavedPlace,
 } from '../services/api';
-import { formatDistance } from '../utils/geo';
+import { GUEST_MODE } from '../services/api';
+import { formatDistance, formatDuration, haversineMeters } from '../utils/geo';
+import { PLACE_TYPES } from '../utils/placeTypes';
+import { Icon } from './Icon';
+import { PillTabs } from './PillTabs';
+import { SavedList } from './SavedList';
+import { Select } from './Select';
+import { Switch } from './Switch';
+
+type PlacesTab = 'campus' | 'saved' | 'added';
+
+const KIND_OPTIONS: Array<{ value: string; label: string; color?: string }> = [
+  { value: '', label: 'All kinds' },
+  ...(Object.keys(PLACE_TYPES) as LocationType[]).map((type) => ({
+    value: type,
+    label: PLACE_TYPES[type].plural,
+    color: PLACE_TYPES[type].color,
+  })),
+];
 
 interface SidebarProps {
+  open: boolean;
   activeTab: 'explore' | 'social';
-  setActiveTab: (tab: 'explore' | 'social') => void;
   currentUserId: number | null;
-  campus: Campus | null;
   locations: Location[];
+  /** Every place, whichever kind is picked. */
+  allPlaces: Location[];
+  saved: SavedPlace[];
+  onSavedSelect: (place: SavedPlace) => void;
+  onRenameSaved: (id: number, name: string) => Promise<boolean>;
+  onRemoveSaved: (id: number) => Promise<void>;
+  placePinsShown: boolean;
+  onTogglePlacePins: () => void;
+  savedPinsShown: boolean;
+  onToggleSavedPins: () => void;
   selectedPlace: Location | null;
+  pickedSpot: PickedSpot | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
   onPlaceSelect: (place: Location) => void;
-  searchQuery: string;
-  setSearchQuery: (query: string) => void;
   selectedType: string;
   setSelectedType: (type: string) => void;
-  isPickingLocation: boolean;
-  onTogglePickLocation: () => void;
+  userCoords: LiveUserCoords | null;
   autoMapEnabled: boolean;
   onToggleAutoMap: () => void;
   traceDistanceM: number;
@@ -47,41 +69,91 @@ interface SidebarProps {
   onFocusFriend: (session: LiveShareSession) => void;
 }
 
-const LOCATION_TYPE_OPTIONS: Array<{ value: '' | LocationType; label: string }> = [
-  { value: '', label: 'All' },
-  { value: 'lecture_hall', label: 'Halls' },
-  { value: 'hostel', label: 'Hostels' },
-  { value: 'venue', label: 'Venues' },
-  { value: 'eatery', label: 'Eateries' },
-  { value: 'hangout', label: 'Hangouts' },
-  { value: 'library', label: 'Libraries' },
-  { value: 'gate', label: 'Gates' },
-  { value: 'facility', label: 'Facilities' },
-  { value: 'transport_stop', label: 'Shuttles' },
-  { value: 'landmark', label: 'Landmarks' },
-];
+/** Confirmations a place needs before Orbit marks it as checked. */
+const CONFIRMATIONS_NEEDED = 3;
+/** Distances are only worth showing when the person is roughly in the area. */
+const NEARBY_LIMIT_M = 15000;
 
-const formatTypeLabel = (type: LocationType): string => {
-  return type.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const PlaceRow: React.FC<{
+  place: Location;
+  selected: boolean;
+  distance: number | null;
+  order: number;
+  onSelect: () => void;
+}> = ({ place, selected, distance, order, onSelect }) => {
+  const meta = PLACE_TYPES[place.type];
+  const steps = place.is_verified
+    ? CONFIRMATIONS_NEEDED
+    : Math.min(place.confirmation_count, CONFIRMATIONS_NEEDED);
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      style={{ animationDelay: `${Math.min(order, 8) * 35}ms` }}
+      className={`row-in w-full text-left rounded-2xl px-3.5 py-3 border transition-colors ${
+        selected
+          ? 'bg-white/15 border-white/35'
+          : 'bg-white/[0.045] border-transparent hover:bg-white/10'
+      }`}
+    >
+      <span className="flex items-start justify-between gap-3">
+        <span className="text-sm leading-snug">{place.name}</span>
+        <span className="flex items-center gap-1.5 text-xs text-white/75 shrink-0 mt-0.5">
+          <span className="w-1.5 h-1.5 rounded-full" style={{ background: meta.color }} />
+          {meta.label}
+        </span>
+      </span>
+      {place.aliases.length > 0 && (
+        <span className="block text-xs text-white/50 truncate mt-0.5">
+          {place.aliases.slice(0, 2).join(', ')}
+        </span>
+      )}
+      <span className="flex items-center gap-3 mt-2.5">
+        <span className="flex gap-1 flex-1" aria-hidden="true">
+          {Array.from({ length: CONFIRMATIONS_NEEDED }, (_, i) => (
+            <span
+              key={i}
+              className={`h-[3px] flex-1 rounded-full ${i < steps ? 'bg-white' : 'bg-white/15'}`}
+            />
+          ))}
+        </span>
+        <span className="text-[11px] text-white/50">
+          {place.is_verified ? 'Checked' : `${steps} of ${CONFIRMATIONS_NEEDED} checks`}
+        </span>
+        {distance !== null && (
+          <span className="text-xs">
+            {distance < 2500 ? `${formatDuration(distance / 1.3)} walk` : formatDistance(distance)}
+          </span>
+        )}
+      </span>
+    </button>
+  );
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({
+  open,
   activeTab,
-  setActiveTab,
   currentUserId,
-  campus,
   locations,
+  allPlaces,
+  saved,
+  onSavedSelect,
+  onRenameSaved,
+  onRemoveSaved,
+  placePinsShown,
+  onTogglePlacePins,
+  savedPinsShown,
+  onToggleSavedPins,
   selectedPlace,
+  pickedSpot,
   loading,
   error,
   onRetry,
   onPlaceSelect,
-  searchQuery,
-  setSearchQuery,
   selectedType,
   setSelectedType,
-  isPickingLocation,
-  onTogglePickLocation,
+  userCoords,
   autoMapEnabled,
   onToggleAutoMap,
   traceDistanceM,
@@ -98,296 +170,210 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenCompass,
   onFocusFriend,
 }) => {
-  const navigate = useNavigate();
+  const [tab, setTab] = useState<PlacesTab>(GUEST_MODE ? 'saved' : 'campus');
+  const [savedQuery, setSavedQuery] = useState('');
 
-  const handleLogout = async () => {
-    try {
-      await signOut();
-      toast.success('Logged out successfully');
-    } catch {
-      toast.success('Signed out locally');
-    } finally {
-      navigate('/login');
-    }
+  const distanceTo = (latitude: number, longitude: number) => {
+    const meters =
+      userCoords && haversineMeters(userCoords.lat, userCoords.lng, latitude, longitude);
+    return meters !== null && meters < NEARBY_LIMIT_M ? meters : null;
   };
+  const nearestFirst = (a: { distance: number | null }, b: { distance: number | null }) =>
+    (a.distance ?? Infinity) - (b.distance ?? Infinity) || 0;
+
+  const added = allPlaces.filter(
+    (place) => currentUserId !== null && place.created_by === currentUserId,
+  );
+  const rows = (tab === 'added' ? added : locations)
+    .map((place) => ({ place, distance: distanceTo(place.latitude, place.longitude) }))
+    .sort(nearestFirst);
+  const wanted = savedQuery.trim().toLowerCase();
+  const savedRows = saved
+    .filter((s) => `${s.name} ${s.detail}`.toLowerCase().includes(wanted))
+    .map((place) => ({ place, distance: distanceTo(place.latitude, place.longitude) }));
+
+  const pinsShown = tab === 'saved' ? savedPinsShown : placePinsShown;
+  const pinsLabel = `${pinsShown ? 'Hide' : 'Show'} ${tab === 'saved' ? 'saved places' : 'place names'} on the map`;
+  const summary = GUEST_MODE
+    ? 'Kept on this device only'
+    : loading
+      ? 'Loading…'
+      : error
+        ? 'Waiting for the server'
+        : tab === 'campus'
+          ? `${locations.length} ${selectedType ? 'found' : 'on campus'}`
+          : tab === 'saved'
+            ? 'Only you can see these'
+            : 'Places you put on the map';
+
+  if (activeTab === 'social') {
+    return (
+      <aside id="right-panel" inert={!open} className="side-dock glass-effect flex flex-col">
+        <div key="social" className="panel-swap flex-1 min-h-0 p-4 flex flex-col gap-3">
+          <h2 className="panel-title">Friends and events</h2>
+          {GUEST_MODE ? (
+            <p className="text-[13px] leading-relaxed text-white/75">
+              Finding friends and events needs an Orbit account, and sign-in is not open yet. The
+              map, search, live tracking and directions all work without one.
+            </p>
+          ) : (
+            <SocialPanel
+              currentUserId={currentUserId}
+              pickedSpot={pickedSpot}
+              liveFriends={liveFriends}
+              activeMyShares={activeMyShares}
+              microZone={microZone}
+              onChangeMicroZone={onChangeMicroZone}
+              onRefreshLive={onRefreshLive}
+              selectedEvent={selectedEvent}
+              onSelectEvent={onSelectEvent}
+              onRouteToEvent={onRouteToEvent}
+              onOpenCompass={onOpenCompass}
+              onFocusFriend={onFocusFriend}
+            />
+          )}
+        </div>
+      </aside>
+    );
+  }
 
   return (
-    <>
-      <div className="md:hidden fixed bottom-[42vh] left-1/2 -translate-x-1/2 w-12 h-1.5 bg-white/20 rounded-full z-40 mb-2" />
-
-      <div className="fixed bottom-0 left-0 w-full h-[42vh] md:relative md:bottom-auto md:w-[21.5rem] md:h-full glass-effect md:rounded-none rounded-t-[32px] p-4 md:p-5 flex flex-col gap-3.5 z-30 overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
-              <OrbitLogo className="w-6 h-6 text-white" />
+    <aside id="right-panel" inert={!open} className="side-dock glass-effect flex flex-col">
+      <div key="explore" className="panel-swap flex-1 min-h-0 flex flex-col">
+        <div className="p-4 pb-3 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="panel-title">Places</h2>
+              <p className="text-xs text-white/55">{summary}</p>
             </div>
-            <div className="min-w-0">
-              <h1 className="text-lg font-bold tracking-tight">Orbit</h1>
-              <p className="text-[10px] text-white/55 truncate font-semibold">
-                {campus ? campus.name : 'Localized Community Map'}
+            <button
+              type="button"
+              aria-pressed={pinsShown}
+              aria-label={pinsLabel}
+              title={pinsLabel}
+              onClick={() => (tab === 'saved' ? onToggleSavedPins : onTogglePlacePins)()}
+              className="btn-quiet flex items-center gap-1.5 shrink-0"
+            >
+              <Icon name={pinsShown ? 'eye' : 'eye-off'} />
+              {pinsShown ? 'On map' : 'Hidden'}
+            </button>
+          </div>
+          {!GUEST_MODE && (
+            <PillTabs
+              label="Which places"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: 'campus', label: 'Campus' },
+                { value: 'saved', label: `Saved (${saved.length})` },
+                { value: 'added', label: `Added (${added.length})` },
+              ]}
+            />
+          )}
+          {tab === 'campus' && (
+            <Select
+              label="Kind of place"
+              options={KIND_OPTIONS}
+              value={selectedType}
+              onChange={setSelectedType}
+              className="w-full"
+            />
+          )}
+          {tab === 'saved' && saved.length > 0 && (
+            <input
+              type="search"
+              value={savedQuery}
+              onChange={(e) => setSavedQuery(e.target.value)}
+              aria-label="Search your saved places"
+              placeholder="Search your saved places"
+              className="glass-input w-full h-9 rounded-full px-4 text-xs"
+            />
+          )}
+        </div>
+
+        <div
+          key={tab}
+          className="panel-swap flex-1 min-h-0 overflow-y-auto thin-scroll px-3 pb-3 space-y-1.5"
+        >
+          {error && !GUEST_MODE && (
+            <div
+              className="rounded-2xl bg-[#f4483f]/15 border border-[#f4483f]/35 p-3.5"
+              role="alert"
+            >
+              <p className="text-[13px] leading-relaxed">{error}</p>
+              <button type="button" onClick={onRetry} className="btn-solid mt-3">
+                Try now
+              </button>
+            </div>
+          )}
+          {loading &&
+            !error &&
+            !GUEST_MODE &&
+            rows.length === 0 &&
+            Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="skeleton h-[88px] rounded-2xl" aria-hidden="true" />
+            ))}
+          {tab === 'saved' && (
+            <SavedList
+              places={savedRows}
+              onSelect={onSavedSelect}
+              onRename={onRenameSaved}
+              onRemove={onRemoveSaved}
+            />
+          )}
+          {tab !== 'saved' &&
+            rows.map(({ place, distance }, order) => (
+              <PlaceRow
+                key={place.id}
+                order={order}
+                place={place}
+                distance={distance}
+                selected={selectedPlace?.id === place.id}
+                onSelect={() => onPlaceSelect(place)}
+              />
+            ))}
+          {(GUEST_MODE || (!loading && !error)) &&
+            (tab === 'saved' ? savedRows : rows).length === 0 && (
+              <p className="text-[13px] text-white/65 px-1 py-4">
+                {tab === 'saved'
+                  ? saved.length > 0
+                    ? 'None of your saved places match that.'
+                    : 'Nothing saved yet. Open any place and press the bookmark to keep it under your own name.'
+                  : tab === 'added'
+                    ? 'You have not added a place yet. Use the pin button on the map to add one.'
+                    : selectedType
+                      ? 'None of these on the map yet.'
+                      : 'No places yet. Use the pin button on the map to add the first one.'}
+              </p>
+            )}
+        </div>
+
+        {!GUEST_MODE && (
+          <div className="px-4 py-3 border-t border-white/10 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[13px]">Map as I walk</p>
+              <p className="text-[11px] text-white/50">
+                {autoMapEnabled
+                  ? `${formatDistance(traceDistanceM)} recorded`
+                  : 'Finds new shortcuts from your walks'}
               </p>
             </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => navigate('/profile')}
-              className="glass-card p-2 rounded-lg text-xs font-semibold hover:bg-white/10 transition-colors"
-              title="Profile & Privacy"
-              aria-label="Profile & Privacy"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="glass-card p-2 rounded-lg text-xs font-semibold hover:bg-white/10 transition-colors"
-              title="Sign Out"
-              aria-label="Sign Out"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        {/* Primary Tabs: Explore vs Social & Live */}
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white/5">
-          <button
-            type="button"
-            onClick={() => setActiveTab('explore')}
-            className={`py-2 rounded-lg text-xs font-bold transition-colors ${
-              activeTab === 'explore' ? 'bg-blue-500 text-white' : 'text-white/65 hover:text-white'
-            }`}
-          >
-            Explore Map
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('social')}
-            className={`py-2 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 ${
-              activeTab === 'social' ? 'bg-blue-500 text-white' : 'text-white/65 hover:text-white'
-            }`}
-          >
-            <span>Social &amp; Live</span>
-            {liveFriends.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-[10px] text-white font-extrabold">
-                {liveFriends.length}
-              </span>
-            )}
-          </button>
-        </div>
-
-        {activeTab === 'social' ? (
-          <SocialPanel
-            currentUserId={currentUserId}
-            campus={campus}
-            selectedPlace={selectedPlace}
-            liveFriends={liveFriends}
-            activeMyShares={activeMyShares}
-            microZone={microZone}
-            onChangeMicroZone={onChangeMicroZone}
-            onRefreshLive={onRefreshLive}
-            selectedEvent={selectedEvent}
-            onSelectEvent={onSelectEvent}
-            onRouteToEvent={onRouteToEvent}
-            onOpenCompass={onOpenCompass}
-            onFocusFriend={onFocusFriend}
-          />
-        ) : (
-          <>
-            {/* Quick Mapping Actions */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={onTogglePickLocation}
-                className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-colors ${
-                  isPickingLocation
-                    ? 'bg-amber-500 text-slate-950'
-                    : 'bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/30 text-blue-200'
-                }`}
-              >
-                {isPickingLocation ? 'Cancel Pin Drop' : '+ Drop Pin'}
-              </button>
-              <button
-                type="button"
-                onClick={onToggleAutoMap}
-                className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-colors ${
-                  autoMapEnabled
-                    ? 'bg-emerald-500/25 border border-emerald-400/45 text-emerald-200'
-                    : 'glass-card hover:bg-white/10 text-white/75'
-                }`}
-                title="Opt-in passive GPS dwell & shortcut mapping"
-              >
-                {autoMapEnabled ? '● Auto-Map ON' : 'Auto-Map OFF'}
-              </button>
-            </div>
-
-            {autoMapEnabled && (
-              <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/25 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-emerald-200">
-                  Walk recorded: <strong>{formatDistance(traceDistanceM)}</strong>
-                </span>
+            <div className="flex items-center gap-2">
+              {autoMapEnabled && (
                 <button
                   type="button"
                   disabled={savingTrace || traceDistanceM < 25}
                   onClick={onSaveTrace}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-[10px] font-bold text-white"
+                  className="btn-solid disabled:opacity-40"
                 >
-                  {savingTrace ? 'Saving...' : 'Save Path'}
+                  {savingTrace ? 'Saving…' : 'Save walk'}
                 </button>
-              </div>
-            )}
-
-            {/* Search */}
-            <div className="relative">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search local names & aliases..."
-                className="w-full h-10 glass-input rounded-xl pl-9 pr-4 text-xs md:text-sm"
-              />
-              <svg
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
+              )}
+              <Switch label="Map as I walk" checked={autoMapEnabled} onChange={onToggleAutoMap} />
             </div>
-
-            {/* Category pills */}
-            <div className="flex gap-1.5 overflow-x-auto pb-1 shrink-0">
-              {LOCATION_TYPE_OPTIONS.map((option) => {
-                const active = selectedType === option.value;
-                return (
-                  <button
-                    key={option.value || 'all'}
-                    type="button"
-                    onClick={() => setSelectedType(option.value)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                      active
-                        ? 'bg-blue-500 text-white'
-                        : 'glass-card text-white/70 hover:bg-white/10'
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Locations list */}
-            <div className="flex flex-col gap-2 flex-1 min-h-0">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-white/75 uppercase tracking-wider">
-                  {loading ? 'Loading places...' : 'Local Places'}
-                </h2>
-                {!loading && !error && (
-                  <span className="text-[11px] text-white/50">{locations.length} mapped</span>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-2 overflow-y-auto pr-1">
-                {loading ? (
-                  <div className="glass-card rounded-xl p-5 text-center text-xs text-white/50 animate-pulse">
-                    Loading local places...
-                  </div>
-                ) : error ? (
-                  <div className="glass-card rounded-xl p-3.5 border-red-500/30 bg-red-500/10 space-y-2.5">
-                    <p className="text-xs text-red-200">{error}</p>
-                    <button
-                      type="button"
-                      onClick={onRetry}
-                      className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-xs font-semibold text-red-100"
-                    >
-                      Retry
-                    </button>
-                  </div>
-                ) : locations.length > 0 ? (
-                  locations.map((spot) => (
-                    <button
-                      key={spot.id}
-                      type="button"
-                      onClick={() => onPlaceSelect(spot)}
-                      className={`w-full text-left glass-card rounded-xl p-3 flex items-center gap-2.5 cursor-pointer hover:bg-white/10 transition-colors ${
-                        selectedPlace?.id === spot.id ? 'border-blue-400/60 bg-blue-500/10' : ''
-                      }`}
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <h3 className="text-xs md:text-sm font-bold truncate">{spot.name}</h3>
-                          {spot.is_verified && (
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold shrink-0">
-                              ✓
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-white/50 truncate">
-                          <span>{formatTypeLabel(spot.type)}</span>
-                          {spot.aliases.length > 0 && (
-                            <span className="truncate text-white/40">
-                              • {spot.aliases.slice(0, 2).join(', ')}
-                            </span>
-                          )}
-                          {spot.average_rating !== null && (
-                            <span className="text-yellow-400/90 shrink-0">
-                              • ★{spot.average_rating.toFixed(1)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <svg
-                        className="w-4 h-4 text-white/30 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M9 5l7 7-7 7"
-                        />
-                      </svg>
-                    </button>
-                  ))
-                ) : (
-                  <div className="glass-card rounded-xl p-5 text-center space-y-2">
-                    <p className="text-xs text-white/60">
-                      {searchQuery || selectedType
-                        ? 'No mapped places match your search.'
-                        : 'No places mapped yet. Drop a pin to add the first one!'}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </>
+          </div>
         )}
       </div>
-    </>
+    </aside>
   );
 };
