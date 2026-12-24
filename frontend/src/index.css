@@ -309,3 +309,22 @@
     scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
   }
 }
+
+/* Darkens the edges of the map so the panels and title stay readable over bright imagery */
+.map-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(9, 13, 12, 0.88), rgba(9, 13, 12, 0.35) 17%, transparent 32%),
+    linear-gradient(to right, rgba(9, 13, 12, 0.72), transparent 34%),
+    linear-gradient(to left, rgba(9, 13, 12, 0.6), transparent 34%),
+    linear-gradient(to top, rgba(9, 13, 12, 0.7), transparent 24%);
+}
+
+@media (max-width: 1023px) {
+  .map-vignette {
+    background: linear-gradient(to bottom, rgba(9, 13, 12, 0.85), transparent 22%);
+  }
+}
