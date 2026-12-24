@@ -356,6 +356,9 @@ export function extractApiError(error: unknown, fallback = 'Request failed'): st
         }
       }
     }
+    if (!error.response) {
+      return `Can't reach the Orbit server at ${new URL(API_URL, window.location.origin).host}. Start the backend and this page will reconnect by itself.`;
+    }
     if (error.message) return error.message;
   }
   return fallback;
