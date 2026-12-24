@@ -43,6 +43,21 @@ export function showMapNamesEarlier(map: MapLibreMap) {
   });
 }
 
+/** A named point in the map's data as a place, at the map's own position for it. */
+export function toMapPlace(
+  properties: Record<string, unknown>,
+  [lng, lat]: number[],
+): MapSearchResult {
+  const kind = String(properties.subclass ?? properties.class ?? '').replaceAll('_', ' ');
+  return {
+    id: `poi-${lng.toFixed(5)},${lat.toFixed(5)}`,
+    name: String(properties.name),
+    detail: kind.charAt(0).toUpperCase() + kind.slice(1),
+    lat,
+    lng,
+  };
+}
+
 /** The place whose name or symbol is drawn at this point, at the map's own position for it. */
 export function mapPlaceAt(
   map: MapLibreMap,
@@ -56,19 +71,7 @@ export function mapPlaceAt(
   ];
   const feature = map.queryRenderedFeatures(box, { layers }).find((f) => f.properties.name);
   if (!feature || feature.geometry.type !== 'Point') return null;
-  const [lng, lat] = feature.geometry.coordinates;
-  const name = String(feature.properties.name);
-  const kind = String(feature.properties.subclass ?? feature.properties.class ?? '').replaceAll(
-    '_',
-    ' ',
-  );
-  return {
-    id: `poi-${lng.toFixed(5)},${lat.toFixed(5)}`,
-    name,
-    detail: kind.charAt(0).toUpperCase() + kind.slice(1),
-    lat,
-    lng,
-  };
+  return toMapPlace(feature.properties, feature.geometry.coordinates);
 }
 
 const words = (text: string) =>
