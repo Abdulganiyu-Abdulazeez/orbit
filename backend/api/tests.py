@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -436,3 +436,17 @@ class BackendAuthAndApiTests(TestCase):
         self.assertLess(gap, 250)
         self.assertEqual(Location.objects.get(campus=campus, name="Moremi Hall").latitude, 6.5)
         self.assertFalse(Location.objects.filter(campus=campus, name="Yem Yem Supermarket").exists())
+
+    def test_route_says_when_it_is_only_a_straight_line(self):
+        token = self._google_login_and_get_token("walker@gmail.com", "Walker")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        trip = {"origin": {"lat": 6.5175, "lng": 3.3968}, "destination": {"lat": 6.5162, "lng": 3.398}}
+
+        with patch("api.routing._fetch_osrm_segment", return_value=None):
+            guess = self.client.post("/api/routes/", trip, format="json")
+        self.assertTrue(guess.data["is_estimate"])
+
+        path = [[3.3968, 6.5175], [3.397, 6.5165], [3.398, 6.5162]]
+        with patch("api.routing._fetch_osrm_segment", return_value=(path, [], 200.0, 150.0)):
+            real = self.client.post("/api/routes/", trip, format="json")
+        self.assertFalse(real.data["is_estimate"])
