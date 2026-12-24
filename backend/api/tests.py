@@ -450,3 +450,65 @@ class BackendAuthAndApiTests(TestCase):
         with patch("api.routing._fetch_osrm_segment", return_value=(path, [], 200.0, 150.0)):
             real = self.client.post("/api/routes/", trip, format="json")
         self.assertFalse(real.data["is_estimate"])
+
+    def _connect(self, name):
+        token = self._google_login_and_get_token(f"{name}@gmail.com", name.title())
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        return client, get_user_model().objects.get(email=f"{name}@gmail.com")
+
+    def test_a_block_can_only_be_undone_by_the_person_who_made_it(self):
+        ada, _ = self._connect("ada")
+        ben, ben_user = self._connect("ben")
+        request_id = ada.post("/api/friends/", {"addressee": ben_user.id}, format="json").data["id"]
+        ben.post(f"/api/friends/{request_id}/respond/", {"action": "accept"}, format="json")
+        url = f"/api/friends/{request_id}/"
+        self.assertEqual(ada.post(f"{url}respond/", {"action": "block"}, format="json").status_code, 200)
+
+        self.assertEqual(ben.post(f"{url}respond/", {"action": "accept"}, format="json").status_code, 404)
+        self.assertEqual(ben.delete(url).status_code, 404)
+        self.assertEqual(ben.get("/api/friends/").data, [])
+        self.assertEqual(ada.delete(url).status_code, 204)
+
+    def test_live_positions_reach_current_friends_only(self):
+        host, _ = self._connect("ngozi")
+        friend, friend_user = self._connect("tunde")
+        guest, _ = self._connect("zara")
+        request_id = host.post("/api/friends/", {"addressee": friend_user.id}, format="json").data["id"]
+        friend.post(f"/api/friends/{request_id}/respond/", {"action": "accept"}, format="json")
+        event = host.post(
+            "/api/events/",
+            {
+                "title": "Matric night",
+                "venue_name": "Amphi Theatre",
+                "latitude": 6.51792,
+                "longitude": 3.38988,
+                "ends_at": (timezone.now() + timedelta(hours=3)).isoformat(),
+            },
+            format="json",
+        ).data
+        for person in (friend, guest):
+            person.post("/api/events/join/", {"invite_code": event["invite_code"]}, format="json")
+        circle = host.post("/api/circles/", {"name": "Close", "members": [friend_user.id]}, format="json").data
+        position = {"latitude": 6.518, "longitude": 3.39}
+
+        for share in (
+            {"scope": "friends"},
+            {"scope": "event", "event": event["id"]},
+            {"scope": "circle", "circle": circle["id"]},
+        ):
+            host.post("/api/live-shares/", share, format="json")
+        with patch("api.views._broadcast_live_event") as sent:
+            host.post("/api/live-shares/ping/", position, format="json")
+        self.assertEqual({call.args[0] for call in sent.call_args_list}, {f"user_{friend_user.id}"})
+        self.assertEqual(sent.call_count, 3)
+        self.assertEqual(len(friend.get("/api/live-shares/friends/").data), 3)
+        self.assertEqual(len(friend.get(f"/api/events/{event['id']}/live/").data), 1)
+        self.assertEqual(guest.get("/api/live-shares/friends/").data, [])
+        self.assertEqual(guest.get(f"/api/events/{event['id']}/live/").data, [])
+
+        host.delete(f"/api/friends/{request_id}/")
+        with patch("api.views._broadcast_live_event") as sent:
+            host.post("/api/live-shares/ping/", position, format="json")
+        sent.assert_not_called()
+        self.assertEqual(friend.get("/api/live-shares/friends/").data, [])
