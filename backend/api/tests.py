@@ -398,3 +398,19 @@ class BackendAuthAndApiTests(TestCase):
         edited = self.client.patch(f"/api/reviews/{review.data['id']}/", {"rating": 5}, format="json")
         self.assertEqual(edited.status_code, status.HTTP_200_OK)
         self.assertEqual(edited.data["location"], self.location.id)
+
+    def test_saved_places_are_private_to_their_owner(self):
+        place = {"name": "My lodge", "latitude": 6.5162, "longitude": 3.398}
+        self.assertIn(self.client.post("/api/saved-places/", place, format="json").status_code, (401, 403))
+
+        owner = self._google_login_and_get_token("owner@gmail.com", "Owner")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {owner}")
+        saved = self.client.post("/api/saved-places/", place, format="json")
+        self.assertEqual(saved.status_code, status.HTTP_201_CREATED)
+        url = f"/api/saved-places/{saved.data['id']}/"
+        self.assertEqual(self.client.patch(url, {"name": "Lodge"}, format="json").data["name"], "Lodge")
+
+        other = self._google_login_and_get_token("other@gmail.com", "Other")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {other}")
+        self.assertEqual(self.client.get("/api/saved-places/").data, [])
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND)
