@@ -600,6 +600,8 @@ class FriendshipViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return (
             Friendship.objects.filter(Q(requester=self.request.user) | Q(addressee=self.request.user))
+            # Someone who was blocked cannot see the block, so they cannot accept or delete it
+            .filter(~Q(status="blocked") | Q(blocked_by=self.request.user))
             .select_related("requester", "addressee", "requester__profile", "addressee__profile")
             .order_by("-updated_at")
         )
@@ -655,9 +657,16 @@ class FriendshipViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        if decision in {"accept", "decline"} and friendship.status != "pending":
+            return Response(
+                {"error": "This request is no longer waiting for an answer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         status_map = {"accept": "accepted", "decline": "declined", "block": "blocked"}
         friendship.status = status_map[decision]
-        friendship.save(update_fields=["status", "updated_at"])
+        friendship.blocked_by = request.user if decision == "block" else None
+        friendship.save(update_fields=["status", "blocked_by", "updated_at"])
         return Response(self.get_serializer(friendship).data, status=status.HTTP_200_OK)
 
 
@@ -746,22 +755,49 @@ class EventRoomViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["get"], permission_classes=[IsAuthenticated])
     def live(self, request, pk=None):
-        """Return currently active live location sessions for participants inside this Event Room."""
+        """Friends of the current user who are live in this event room right now."""
         event = self.get_object()
-        now = timezone.now()
-        stale_cutoff = now - timedelta(minutes=10)
-        sessions = (
-            LiveShareSession.objects.filter(
-                event=event,
-                is_active=True,
-                expires_at__gt=now,
-                last_latitude__isnull=False,
-                last_longitude__isnull=False,
-            )
-            .filter(Q(last_updated_at__gte=stale_cutoff) | Q(last_updated_at__isnull=True))
-            .select_related("user", "user__profile", "event")
-        )
+        sessions = _live_sessions_visible_to(request.user).filter(event=event)
         return Response(LiveShareSessionSerializer(sessions, many=True).data, status=status.HTTP_200_OK)
+
+
+def _live_viewer_ids(session: LiveShareSession) -> set[int]:
+    """Who a live session is sent to. Worked out each time, so unfriending takes effect at once."""
+    friends = _accepted_friend_ids(session.user)
+    if session.scope == "circle":
+        members = session.circle.members.values_list("id", flat=True) if session.circle_id else []
+        return friends.intersection(members)
+    if session.scope == "event":
+        if not session.event_id:
+            return set()
+        guests = set(session.event.participants.values_list("id", flat=True))
+        return friends & (guests | {session.event.host_id})
+    return friends
+
+
+def _live_sessions_visible_to(user: User):
+    """Fresh live positions this person may see: only ever those of accepted friends."""
+    now = timezone.now()
+    event_ids = EventRoom.objects.filter(
+        Q(host=user) | Q(participants=user), is_active=True
+    ).values_list("id", flat=True)
+    return (
+        LiveShareSession.objects.filter(
+            is_active=True,
+            expires_at__gt=now,
+            last_latitude__isnull=False,
+            last_longitude__isnull=False,
+            user_id__in=_accepted_friend_ids(user),
+        )
+        .filter(Q(last_updated_at__gte=now - timedelta(minutes=10)) | Q(last_updated_at__isnull=True))
+        .filter(
+            Q(scope="friends")
+            | Q(scope="circle", circle__members=user)
+            | Q(scope="event", event_id__in=list(event_ids))
+        )
+        .distinct()
+        .select_related("user", "user__profile", "event")
+    )
 
 
 class LiveShareSessionViewSet(viewsets.ModelViewSet):
@@ -857,14 +893,8 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
 
             serialized = self.get_serializer(sess).data
             msg = {"event": "location_update", "session": serialized}
-            if sess.event_id:
-                _broadcast_live_event(f"event_{sess.event_id}", msg)
-            if sess.scope == "friends":
-                for friend_id in _accepted_friend_ids(request.user):
-                    _broadcast_live_event(f"user_{friend_id}", msg)
-            elif sess.scope == "circle" and sess.circle_id:
-                for member_id in sess.circle.members.values_list("id", flat=True):
-                    _broadcast_live_event(f"user_{member_id}", msg)
+            for viewer_id in _live_viewer_ids(sess):
+                _broadcast_live_event(f"user_{viewer_id}", msg)
 
         return Response(
             {
@@ -883,47 +913,15 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
             sess.is_active = False
             sess.save(update_fields=["is_active"])
             msg = {"event": "share_stopped", "user_id": request.user.id, "session_id": sess.id}
-            if sess.event_id:
-                _broadcast_live_event(f"event_{sess.event_id}", msg)
-            if sess.scope == "friends":
-                for friend_id in _accepted_friend_ids(request.user):
-                    _broadcast_live_event(f"user_{friend_id}", msg)
-            elif sess.scope == "circle" and sess.circle_id:
-                for member_id in sess.circle.members.values_list("id", flat=True):
-                    _broadcast_live_event(f"user_{member_id}", msg)
+            for viewer_id in _live_viewer_ids(sess):
+                _broadcast_live_event(f"user_{viewer_id}", msg)
 
         return Response({"stopped": len(active_sessions)}, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["get"])
     def friends(self, request):
         """Return all currently live friend/event sessions visible to the authenticated user."""
-        now = timezone.now()
-        stale_cutoff = now - timedelta(minutes=10)
-        friend_ids = _accepted_friend_ids(request.user)
-        user_event_ids = list(
-            EventRoom.objects.filter(
-                Q(host=request.user) | Q(participants=request.user),
-                is_active=True,
-            ).values_list("id", flat=True)
-        )
-
-        qs = (
-            LiveShareSession.objects.filter(
-                is_active=True,
-                expires_at__gt=now,
-                last_latitude__isnull=False,
-                last_longitude__isnull=False,
-            )
-            .filter(Q(last_updated_at__gte=stale_cutoff) | Q(last_updated_at__isnull=True))
-            .exclude(user=request.user)
-            .filter(
-                Q(scope="friends", user_id__in=friend_ids)
-                | Q(scope="circle", circle__members=request.user)
-                | Q(scope="event", event_id__in=user_event_ids)
-            )
-            .distinct()
-            .select_related("user", "user__profile", "event")
-        )
+        qs = _live_sessions_visible_to(request.user)
         return Response(self.get_serializer(qs, many=True).data, status=status.HTTP_200_OK)
 
 

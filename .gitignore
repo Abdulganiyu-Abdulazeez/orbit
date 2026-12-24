@@ -211,3 +211,4 @@ node_modules/
 orbit-update.bundle
 push_orbit.bat
 .push/
+backend/staticfiles/

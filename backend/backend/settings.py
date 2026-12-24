@@ -3,6 +3,8 @@ Django settings for backend project.
 """
 
 from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlparse
+
 from decouple import config, Csv
 from django.core.exceptions import ImproperlyConfigured
 
@@ -13,12 +15,26 @@ SECRET_KEY = config(
     default="django-insecure-local-dev-only-change-in-production",
 )
 
-DEBUG = config("DJANGO_DEBUG", default=True, cast=bool)
+# Vercel sets this on every build and request
+ON_VERCEL = config("VERCEL", default="") == "1"
+
+# Debug pages must never be public, so on Vercel they stay off unless asked for
+DEBUG = config("DJANGO_DEBUG", default=not ON_VERCEL, cast=bool)
 
 if not DEBUG and SECRET_KEY.startswith("django-insecure"):
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY before running with DJANGO_DEBUG=False.")
 
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="localhost,127.0.0.1", cast=Csv())
+if ON_VERCEL:
+    # This deployment's own addresses, so previews work without listing each one
+    ALLOWED_HOSTS += [
+        host
+        for host in (
+            config("VERCEL_URL", default=""),
+            config("VERCEL_PROJECT_PRODUCTION_URL", default=""),
+        )
+        if host
+    ]
 
 # CORS Configuration
 CORS_ALLOWED_ORIGINS = config(
@@ -140,8 +156,28 @@ ASGI_APPLICATION = "backend.asgi.application"
 # Database configuration: defaults to SQLite for zero-setup local dev,
 # and switches to PostgreSQL / PostGIS when DB_ENGINE=postgresql or DB_ENGINE=postgis.
 DB_ENGINE = config("DB_ENGINE", default="sqlite").strip().lower()
+# Hosted databases such as Neon give one address with everything in it, and it wins when set
+DATABASE_URL = config("DATABASE_URL", default="")
 
-if DB_ENGINE in {"postgresql", "postgis"}:
+if DATABASE_URL:
+    _db = urlparse(DATABASE_URL)
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(_db.path.lstrip("/")),
+            "USER": unquote(_db.username or ""),
+            "PASSWORD": unquote(_db.password or ""),
+            "HOST": _db.hostname,
+            "PORT": _db.port or 5432,
+            "OPTIONS": dict(parse_qsl(_db.query)),
+            # Neon's pooled address shares connections between requests, which rules these out
+            "DISABLE_SERVER_SIDE_CURSORS": True,
+        }
+    }
+elif ON_VERCEL:
+    # SQLite would seem to work here and then lose everything people save
+    raise ImproperlyConfigured("Connect a Neon database to this Vercel project (DATABASE_URL).")
+elif DB_ENGINE in {"postgresql", "postgis"}:
     if DB_ENGINE == "postgis":
         INSTALLED_APPS.append("django.contrib.gis")
         _django_db_engine = "django.contrib.gis.db.backends.postgis"
@@ -214,10 +250,14 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Production transport and cookie hardening (enabled automatically when DJANGO_DEBUG=False)
 if not DEBUG:
+    # Vercel ends HTTPS before Django, so without this every request redirects forever
+    if ON_VERCEL:
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", default=True, cast=bool)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
