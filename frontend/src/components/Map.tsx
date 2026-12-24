@@ -160,6 +160,9 @@ const DockButton: React.FC<{
   </button>
 );
 
+const NO_WEBGL_MESSAGE =
+  'This browser cannot draw the map. Update it, turn on hardware acceleration, or try Chrome.';
+
 export const Map: React.FC<MapProps> = ({
   campus,
   addedPlaces,
@@ -246,15 +249,22 @@ export const Map: React.FC<MapProps> = ({
   useEffect(() => {
     if (!containerRef.current) return;
     const settleIn = !prefersReducedMotion();
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: getMapStyle(loadedThemeRef.current),
-      center: DEFAULT_CENTER,
-      zoom: settleIn ? DEFAULT_ZOOM - 1.3 : DEFAULT_ZOOM,
-      bearing: settleIn ? -18 : 0,
-      maxPitch: 70,
-      attributionControl: false,
-    });
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: getMapStyle(loadedThemeRef.current),
+        center: DEFAULT_CENTER,
+        zoom: settleIn ? DEFAULT_ZOOM - 1.3 : DEFAULT_ZOOM,
+        bearing: settleIn ? -18 : 0,
+        maxPitch: 70,
+        attributionControl: false,
+      });
+    } catch {
+      // Without WebGL2 the map cannot start, but the rest of the app still can
+      setMapError(NO_WEBGL_MESSAGE);
+      return;
+    }
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
     map.setPadding(panelPadding(panelsRef.current));
 
