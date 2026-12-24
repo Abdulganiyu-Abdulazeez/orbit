@@ -7,6 +7,7 @@ urlpatterns = [
     # Authentication endpoints
     path('auth/sign-up/', views.sign_up, name='sign_up'),
     path('auth/sign-in/', views.sign_in, name='sign_in'),
+    path('auth/dev-login/', views.dev_login, name='dev_login'),
     path('auth/sign-out/', views.sign_out, name='sign_out'),
     path('auth/verify-token/', views.verify_token, name='verify_token'),
     
