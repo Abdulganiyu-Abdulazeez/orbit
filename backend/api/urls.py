@@ -12,6 +12,7 @@ from .views import (
     LiveShareSessionViewSet,
     LocationViewSet,
     PrivateZoneViewSet,
+    SavedPlaceViewSet,
     ReviewViewSet,
     contributor_stats,
     get_route,
@@ -26,6 +27,7 @@ router.register(r"zones", CampusViewSet, basename="zone")
 router.register(r"locations", LocationViewSet, basename="location")
 router.register(r"reviews", ReviewViewSet, basename="review")
 router.register(r"private-zones", PrivateZoneViewSet, basename="private-zone")
+router.register(r"saved-places", SavedPlaceViewSet, basename="saved-place")
 router.register(r"dwell-dismissals", DwellDismissalViewSet, basename="dwell-dismissal")
 router.register(r"shortcuts", CommunityShortcutViewSet, basename="shortcut")
 router.register(r"friends", FriendshipViewSet, basename="friendship")
