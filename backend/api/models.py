@@ -307,6 +307,14 @@ class Friendship(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_friend_requests"
     )
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
+    # Only this person can see or undo the block
+    blocked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="blocks_made",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
