@@ -600,6 +600,8 @@ class FriendshipViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return (
             Friendship.objects.filter(Q(requester=self.request.user) | Q(addressee=self.request.user))
+            # Someone who was blocked cannot see the block, so they cannot accept or delete it
+            .filter(~Q(status="blocked") | Q(blocked_by=self.request.user))
             .select_related("requester", "addressee", "requester__profile", "addressee__profile")
             .order_by("-updated_at")
         )
