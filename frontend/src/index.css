@@ -866,3 +866,58 @@ aside.side-dock {
   background: rgba(63, 151, 255, 0.5);
   animation: orbit-gps-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
+
+/* The device is only guessing: a hollow ring instead of a confident dot */
+.orbit-gps-guess .orbit-gps-core {
+  background: rgba(255, 255, 255, 0.35);
+  border: 3px dashed #3f97ff;
+  box-shadow: none;
+}
+
+.orbit-gps-guess .orbit-gps-pulse {
+  display: none;
+}
+
+.orbit-gps-note {
+  position: absolute;
+  top: 26px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: #ffffff;
+  background: rgba(12, 17, 16, 0.82);
+}
+
+.orbit-gps-note:empty {
+  display: none;
+}
+
+/* Not live: no pulse, and grey once the signal is gone */
+.orbit-gps-lost .orbit-gps-pulse,
+.orbit-gps-manual .orbit-gps-pulse {
+  display: none;
+}
+
+.orbit-gps-lost .orbit-gps-core {
+  background: #8b9591;
+}
+
+@keyframes orbit-gps-ping {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  80%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-gps-pulse {
+    animation: none;
+    opacity: 0.4;
+  }
+}
