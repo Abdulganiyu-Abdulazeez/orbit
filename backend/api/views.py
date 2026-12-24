@@ -761,6 +761,20 @@ class EventRoomViewSet(viewsets.ModelViewSet):
         return Response(LiveShareSessionSerializer(sessions, many=True).data, status=status.HTTP_200_OK)
 
 
+def _live_viewer_ids(session: LiveShareSession) -> set[int]:
+    """Who a live session is sent to. Worked out each time, so unfriending takes effect at once."""
+    friends = _accepted_friend_ids(session.user)
+    if session.scope == "circle":
+        members = session.circle.members.values_list("id", flat=True) if session.circle_id else []
+        return friends.intersection(members)
+    if session.scope == "event":
+        if not session.event_id:
+            return set()
+        guests = set(session.event.participants.values_list("id", flat=True))
+        return friends & (guests | {session.event.host_id})
+    return friends
+
+
 def _live_sessions_visible_to(user: User):
     """Fresh live positions this person may see: only ever those of accepted friends."""
     now = timezone.now()
@@ -879,14 +893,8 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
 
             serialized = self.get_serializer(sess).data
             msg = {"event": "location_update", "session": serialized}
-            if sess.event_id:
-                _broadcast_live_event(f"event_{sess.event_id}", msg)
-            if sess.scope == "friends":
-                for friend_id in _accepted_friend_ids(request.user):
-                    _broadcast_live_event(f"user_{friend_id}", msg)
-            elif sess.scope == "circle" and sess.circle_id:
-                for member_id in sess.circle.members.values_list("id", flat=True):
-                    _broadcast_live_event(f"user_{member_id}", msg)
+            for viewer_id in _live_viewer_ids(sess):
+                _broadcast_live_event(f"user_{viewer_id}", msg)
 
         return Response(
             {
@@ -905,14 +913,8 @@ class LiveShareSessionViewSet(viewsets.ModelViewSet):
             sess.is_active = False
             sess.save(update_fields=["is_active"])
             msg = {"event": "share_stopped", "user_id": request.user.id, "session_id": sess.id}
-            if sess.event_id:
-                _broadcast_live_event(f"event_{sess.event_id}", msg)
-            if sess.scope == "friends":
-                for friend_id in _accepted_friend_ids(request.user):
-                    _broadcast_live_event(f"user_{friend_id}", msg)
-            elif sess.scope == "circle" and sess.circle_id:
-                for member_id in sess.circle.members.values_list("id", flat=True):
-                    _broadcast_live_event(f"user_{member_id}", msg)
+            for viewer_id in _live_viewer_ids(sess):
+                _broadcast_live_event(f"user_{viewer_id}", msg)
 
         return Response({"stopped": len(active_sessions)}, status=status.HTTP_200_OK)
 
