@@ -156,8 +156,28 @@ ASGI_APPLICATION = "backend.asgi.application"
 # Database configuration: defaults to SQLite for zero-setup local dev,
 # and switches to PostgreSQL / PostGIS when DB_ENGINE=postgresql or DB_ENGINE=postgis.
 DB_ENGINE = config("DB_ENGINE", default="sqlite").strip().lower()
+# Hosted databases such as Neon give one address with everything in it, and it wins when set
+DATABASE_URL = config("DATABASE_URL", default="")
 
-if DB_ENGINE in {"postgresql", "postgis"}:
+if DATABASE_URL:
+    _db = urlparse(DATABASE_URL)
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(_db.path.lstrip("/")),
+            "USER": unquote(_db.username or ""),
+            "PASSWORD": unquote(_db.password or ""),
+            "HOST": _db.hostname,
+            "PORT": _db.port or 5432,
+            "OPTIONS": dict(parse_qsl(_db.query)),
+            # Neon's pooled address shares connections between requests, which rules these out
+            "DISABLE_SERVER_SIDE_CURSORS": True,
+        }
+    }
+elif ON_VERCEL:
+    # SQLite would seem to work here and then lose everything people save
+    raise ImproperlyConfigured("Connect a Neon database to this Vercel project (DATABASE_URL).")
+elif DB_ENGINE in {"postgresql", "postgis"}:
     if DB_ENGINE == "postgis":
         INSTALLED_APPS.append("django.contrib.gis")
         _django_db_engine = "django.contrib.gis.db.backends.postgis"
